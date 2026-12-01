@@ -157,13 +157,14 @@
 <a href="/relatorios" class="{{'active' if page=='relatorios' else ''}}" {% if page=='relatorios' %}aria-current="page"{% endif %}><svg viewBox="0 0 24 24"><rect x="3" y="13" width="4" height="8" rx="1"/><rect x="10" y="8" width="4" height="13" rx="1"/><rect x="17" y="3" width="4" height="18" rx="1"/></svg>Relatórios</a>
 <a href="/historico" class="{{'active' if page=='historico' else ''}}"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></svg>Histórico</a>
 <a href="/mapa" class="{{'active' if page=='mapa' else ''}}"><svg viewBox="0 0 24 24"><path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15M15 6v15"/></svg>Mapa</a>
+<a href="/arquivos" class="{{'active' if page=='arquivos' else ''}}"><svg viewBox="0 0 24 24"><path d="M3 5h7l2 3h9v12H3z"/></svg>Arquivos</a>
 <a href="/buscar-pacote" class="{{'active' if page=='buscar_pacote' else ''}}" {% if page=='buscar_pacote' %}aria-current="page"{% endif %}><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>Buscar Pacote</a>
 <div class="mv-divider"></div>
 <a href="/configuracoes" class="{{'active' if page=='configuracoes' else ''}}"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M10 2h4l1 3 2 1 3-1 2 4-2 2v2l2 2-2 4-3-1-2 1-1 3h-4l-1-3-2-1-3 1-2-4 2-2v-2L2 9l2-4 3 1 2-1z"/></svg>Configurações</a>
 <form method="post" action="/logout" class="mv-logout"><input type="hidden" name="token" value="{{csrf}}"><button type="submit"><svg viewBox="0 0 24 24"><path d="M10 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5M14 7l5 5-5 5M8 12h11"/></svg>Sair</button></form>
 </nav>
 <div class="mv-boxes" aria-hidden="true"><div class="mv-box mv-box-back"><span>↔</span></div><div class="mv-box mv-box-front"><span>↔</span></div></div>
-</aside><main><header><h1>{{ {'dashboard':'Dashboard','motoristas':'Motoristas','relatorios':'Relatórios','configuracoes':'Configurações','historico':'Histórico','buscar_pacote':'Buscar Pacote','mapa':'Mapa'}[page] }}</h1><form method="post" action="/logout"><input type="hidden" name="token" value="{{csrf}}"><button>Sair</button></form></header>
+</aside><main><header><h1>{{ {'dashboard':'Dashboard','motoristas':'Motoristas','relatorios':'Relatórios','configuracoes':'Configurações','historico':'Histórico','buscar_pacote':'Buscar Pacote','mapa':'Mapa','arquivos':'Arquivos'}[page] }}</h1><form method="post" action="/logout"><input type="hidden" name="token" value="{{csrf}}"><button>Sair</button></form></header>
 {% if page=='dashboard' %}
 <div class="dashboard-head">
   <div><h2>Visão geral das entregas</h2><p>Indicadores atualizados com os lançamentos cadastrados • {{period_label}}</p></div>
@@ -270,48 +271,94 @@
 {% else %}<tr><td colspan="6">Nenhuma entrega encontrada.</td></tr>{% endfor %}
 </tbody></table></div><h3>Total exibido: {{total.n}} pacotes — R$ {{'%.2f'|format(total.v/100)}}</h3>
 <p class="muted">Exibindo até 2.000 registros. Use os filtros para consultar períodos específicos.</p></section>
+{% elif page=='arquivos' %}
+<section class="panel">
+<label>Data da rota <input type="date" id="route-day" value="{{route_day}}"></label>
+<h2 id="progress">0% das informações do dia coletadas</h2>
+<progress id="route-progress" max="100" value="0" style="width:100%"></progress>
+<p><label>Carregar primeiro arquivo <input type="file" id="stage1" accept=".json,application/json"></label></p>
+<p><label>Carregar segundo arquivo <input type="file" id="stage2" accept=".json,application/json"></label></p>
+<p id="route-status" role="status"></p>
+</section>
+<script>
+(()=>{
+const day=document.getElementById('route-day'), status=document.getElementById('route-status');
+async function refresh(){
+const r=await fetch('/api/rotas/'+day.value,{cache:'no-store'});if(!r.ok)throw Error('Falha ao consultar data');
+const d=await r.json();
+document.getElementById('progress').textContent=d.progress+'% das informações do dia coletadas';
+document.getElementById('route-progress').value=d.progress;
+document.getElementById('stage2').disabled=d.progress<50;
+status.textContent=d.sem_correspondencia+' registros do complemento sem correspondência; '+d.primeiras_sem_complemento+' registros iniciais sem complemento.';
+}
+day.onchange=()=>refresh().catch(e=>status.textContent=e.message);
+for(const n of [1,2]){
+const input=document.getElementById('stage'+n);
+input.onchange=async()=>{
+const f=input.files[0];if(!f)return;
+const selected=day.value;
+try{
+if(!selected)throw Error('Escolha a data.');
+if(!confirm('Importar ou substituir etapa '+n+' em '+selected+'?'))return;
+day.disabled=true;document.getElementById('stage1').disabled=true;document.getElementById('stage2').disabled=true;
+const r=await fetch('/api/rotas/'+selected+'/'+n,{method:'POST',headers:{'X-CSRF-Token':{{csrf|tojson}},'Content-Type':'application/json'},body:f});
+if(!r.ok){const d=await r.json();throw Error(d.detail||'Falha na importação');}
+await refresh();
+}catch(e){status.textContent=e.message;}finally{input.value='';day.disabled=false;document.getElementById('stage1').disabled=false;await refresh().catch(()=>{});}
+};
+}
+refresh().catch(e=>status.textContent=e.message);
+})();
+</script>
 {% elif page=='mapa' %}
-<section class="panel"><label for="route-file">Carregar exportação</label><input id="route-file" type="file" accept=".json,application/json"><p id="route-status" role="status">Selecione o arquivo exportado pelo coletor.</p><div id="route-map" style="height:65vh;min-height:320px;border-radius:10px"></div></section>
+<section class="panel">
+<div style="display:flex;flex-wrap:wrap;gap:12px;align-items:end">
+<label>Data <input type="date" id="route-day" value="{{route_day}}"></label>
+<label>Pacotes por parada <select id="quantity"><option value="">Todos</option><option value="one">Apenas um</option><option value="many">Dois ou mais</option></select></label>
+<label>Motorista <select id="driver"><option value="">Todos</option></select></label>
+<label>Rota <select id="route"><option value="">Todas</option></select></label>
+<label>Status <select id="state"><option value="">Todos</option><option value="pending">Pendentes</option><option value="delivered">Entregues</option><option value="failed">Falhas</option></select></label>
+</div>
+<p>🔵 Pendentes · 🟢 Entregues · 🔴 Falhas</p><p id="route-status" role="status"></p>
+<div id="route-map" style="height:65vh;min-height:320px;border-radius:10px"></div>
+</section>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
 <script>
-(function(){
-const status=document.getElementById('route-status');
-if(!window.L){status.textContent='Não foi possível carregar a biblioteca do mapa.';return;}
-const map=L.map('route-map').setView([-19.79,-44.08],13);
+(()=>{
+const el=id=>document.getElementById(id),status=el('route-status');
+if(!window.L){status.textContent='Não foi possível carregar o mapa.';return;}
+const map=L.map('route-map').setView([-19.77,-44.13],13);
 L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; OpenStreetMap contributors'}).addTo(map);
 const layer=L.layerGroup().addTo(map);
-document.getElementById('route-file').addEventListener('change',async function(){
-try{
-const file=this.files[0];if(!file)return;
-if(file.size>20*1024*1024)throw Error('Arquivo muito grande.');
-const data=JSON.parse(await file.text());
-if(data.versao!==1||!Array.isArray(data.rotas))throw Error('Formato de exportação inválido.');
-const entries=[];let skipped=0;
-for(const rota of data.rotas){
-if(!Array.isArray(rota.paradas))throw Error('Lista de paradas inválida.');
-for(const p of rota.paradas){
-if(p.latitude==null||p.longitude==null||p.latitude===''||p.longitude===''){skipped++;continue;}
+let rows=[], info={}, generation=0;
+function options(id,values){const select=el(id);select.replaceChildren(new Option('Todos',''));for(const v of [...new Set(values.filter(Boolean))].sort())select.add(new Option(v,v));}
+function states(p){const s=p.statuses||[];return s.length?s:['pending'];}
+function draw(fit){
+layer.clearLayers();const bounds=[];let skipped=0;
+for(const p of rows){
+const s=states(p), q=el('quantity').value;
+if(q==='one'&&p.quantidade!==1||q==='many'&&p.quantidade<2||el('driver').value&&p.motorista!==el('driver').value||el('route').value&&p.rota!==el('route').value||el('state').value&&!s.includes(el('state').value))continue;
 const lat=Number(p.latitude),lon=Number(p.longitude);
-if(!Number.isFinite(lat)||!Number.isFinite(lon)||Math.abs(lat)>90||Math.abs(lon)>180){skipped++;continue;}
-entries.push({lat,lon,p,rota});
-if(entries.length>10000)throw Error('Limite de 10 mil paradas.');
-}}
-layer.clearLayers();
-const bounds=[];
-for(const {lat,lon,p,rota} of entries){
-const label=document.createElement('span');label.textContent=String(p.numero??'?').slice(0,12);
-label.style.cssText='display:grid;place-items:center;background:#2879ef;color:white;border:2px solid white;border-radius:50%;width:34px;height:34px;font-weight:bold;box-shadow:0 1px 5px #555';
-const marker=L.marker([lat,lon],{icon:L.divIcon({html:label,className:'',iconSize:[34,34],iconAnchor:[17,17]})}).addTo(layer);
+if(p.latitude==null||p.longitude==null||p.latitude===''||p.longitude===''||!Number.isFinite(lat)||!Number.isFinite(lon)||Math.abs(lat)>90||Math.abs(lon)>180){skipped++;continue;}
+const color=s.includes('failed')?'#dc2626':s.every(x=>x==='delivered')?'#16a34a':'#2879ef';
+const label=document.createElement('span');label.textContent=String(p.numero??'?');
+label.style.cssText='display:grid;place-items:center;background:'+color+';color:white;border:2px solid white;border-radius:50%;width:34px;height:34px;font-weight:bold;box-shadow:0 1px 5px #555';
 const popup=document.createElement('div');
-for(const line of ['Rota: '+String(rota.rota_id??''),'Parada: '+String(p.numero??''),'Endereço: '+String(p.endereco||'Não coletado'),'Pacotes: '+String(p.quantidade_pacotes??'Não informado')]){
-const el=document.createElement('div');el.textContent=line;popup.appendChild(el);}
-marker.bindPopup(popup);bounds.push([lat,lon]);
+for(const line of ['Rota: '+p.rota,'Parada: '+p.numero,'Motorista: '+(p.motorista||'Não informado'),'Endereço: '+(p.endereco||'Não coletado'),'Cliente: '+(p.cliente||'Não informado'),'Referência: '+(p.referencia||''),'Pacotes: '+p.quantidade,'IDs: '+p.ids.join(', '),'Status: '+s.map(x=>({pending:'Pendente',delivered:'Entregue',failed:'Falha'}[x]||x)).join(', ')]){
+const d=document.createElement('div');d.textContent=line;popup.appendChild(d);}
+L.marker([lat,lon],{icon:L.divIcon({html:label,className:'',iconSize:[34,34],iconAnchor:[17,17]})}).bindPopup(popup).addTo(layer);bounds.push([lat,lon]);
 }
-if(bounds.length)map.fitBounds(bounds,{padding:[30,30],maxZoom:17});
-status.textContent=entries.length+' paradas no mapa. '+skipped+' sem coordenadas válidas.';
-}catch(e){status.textContent='Erro: '+e.message;}
-});
+if(fit&&bounds.length)map.fitBounds(bounds,{padding:[30,30],maxZoom:17});
+status.textContent=bounds.length+' paradas visíveis · '+skipped+' sem coordenadas · '+(info.progress||0)+'% importado · '+(info.sem_correspondencia||0)+' complementos sem correspondência';
+}
+async function load(){const g=++generation;rows=[];draw(false);try{
+const r=await fetch('/api/rotas/'+el('route-day').value,{cache:'no-store'});if(!r.ok)throw Error('Falha ao consultar rotas');
+const d=await r.json();if(g!==generation)return;info=d;rows=d.paradas;
+options('driver',rows.map(p=>p.motorista));options('route',rows.map(p=>p.rota));draw(true);
+}catch(e){if(g===generation)status.textContent=e.message;}}
+el('route-day').onchange=load;for(const id of ['quantity','driver','route','state'])el(id).onchange=()=>draw(false);
+load();
 })();
 </script>
 {% elif page=='relatorios' %}<section class="panel"><h2>Filtros do relatório</h2><form method="get" class="row"><div><label>Data inicial</label><input type="date" name="start" value="{{start}}"></div><div><label>Data final</label><input type="date" name="end" value="{{end}}"></div><div><label>Motoristas (Ctrl para vários)</label><select name="motorista" multiple size="4">{% for d in drivers %}<option value="{{d.id}}" {{'selected' if d.id in selected else ''}}>{{d.name}}</option>{% endfor %}</select><small>Sem seleção = todos</small></div><button>Gerar relatório</button></form></section><section class="panel"><h2>Resultado</h2>{% set ns=namespace(n=0,v=0) %}{% for d,rows in result %}<h3>{{d.name}}</h3><div class="tablewrap"><table><tr><th>Data</th><th>Entregues</th><th>Falhas</th><th>Status</th><th>Valor ganho</th></tr>{% set s=namespace(n=0,v=0,f=0) %}{% for r in rows %}<tr><td>{{r.day}}</td><td>{{r.n}}</td><td>{{r.falhas}}</td><td>{{r.status}}</td><td>R$ {{'%.2f'|format(r.v/100)}}</td></tr>{% set s.n=s.n+r.n %}{% set s.f=s.f+r.falhas %}{% set s.v=s.v+r.v %}{% endfor %}<tr><th>Total</th><th>{{s.n}}</th><th>{{s.f}}</th><th>—</th><th>R$ {{'%.2f'|format(s.v/100)}}</th></tr>{% set ns.n=ns.n+s.n %}{% set ns.v=ns.v+s.v %}</table></div>{% endfor %}<h2>Total geral: {{ns.n}} pacotes — R$ {{'%.2f'|format(ns.v/100)}}</h2><form method="get" action="/relatorios/pdf"><input type="hidden" name="start" value="{{start}}"><input type="hidden" name="end" value="{{end}}">{% for id in selected %}<input type="hidden" name="motorista" value="{{id}}">{% endfor %}<button>Exportar PDF único</button></form></section>{% endif %}</main></div>{% endif %}</body></html>
