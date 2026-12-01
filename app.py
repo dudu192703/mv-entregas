@@ -389,3 +389,9 @@ install_busca_pacotes(app, auth, render, DB)
 
 from sincronizacao_pacotes import install as install_sync_pacotes
 install_sync_pacotes(app, DB)
+
+
+@app.get("/mapa", response_class=HTMLResponse)
+def mapa(request: Request):
+    auth(request)
+    return render(request, "mapa")
