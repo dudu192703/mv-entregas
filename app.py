@@ -394,4 +394,99 @@ install_sync_pacotes(app, DB)
 @app.get("/mapa", response_class=HTMLResponse)
 def mapa(request: Request):
     auth(request)
-    return render(request, "mapa")
+    return render(request, "mapa", route_day=route_today())
+
+# Importações de rotas por dia, independentes dos relatórios financeiros.
+import json
+
+def route_today():
+    return str(datetime.utcnow() - timedelta(hours=3))[:10]
+
+with db() as c:
+    c.execute("""CREATE TABLE IF NOT EXISTS route_imports (
+      day TEXT NOT NULL, stage INTEGER NOT NULL CHECK(stage IN (1,2)),
+      payload TEXT NOT NULL, PRIMARY KEY(day,stage))""")
+
+@app.get("/arquivos", response_class=HTMLResponse)
+def route_files(request: Request):
+    auth(request)
+    return render(request, "arquivos", route_day=route_today())
+
+def normalize_routes(data, stage, day):
+    if stage == 1:
+        if not isinstance(data,dict) or data.get("versao") != 1 or data.get("data") != day:
+            raise ValueError("Formato ou data do primeiro arquivo inválidos.")
+        routes=data["rotas"]
+    else:
+        routes=data if isinstance(data,list) else data.get("rotas",[data])
+        if isinstance(data,dict) and data.get("data") and data["data"] != day:
+            raise ValueError("Data do complemento divergente.")
+        if len(routes)!=3:
+            raise ValueError("O complemento deve conter três rotas.")
+    out=[]
+    seen=set()
+    for r in routes:
+        rid=str(r["rota_id"] if stage==1 else r["id"])
+        if rid in seen: raise ValueError("Rota duplicada.")
+        seen.add(rid)
+        for p in r["paradas"] if stage==1 else r["stops"]:
+            if stage==1:
+                ids=list(dict.fromkeys(str(x) for x in p["ids_pacotes"]))
+                row=dict(numero=p["numero"],latitude=p["latitude"],longitude=p["longitude"],endereco=p.get("endereco"),quantidade=max(len(ids),int(p["quantidade_pacotes"])),ids=ids,statuses=[],rota=rid,motorista="")
+            else:
+                addr=p["address"]; geo=addr.get("geolocation") or {}
+                units={str(u["id"]):str(u.get("status","pending")) for u in p["transportUnits"]}
+                row=dict(numero=p["sequence"],latitude=geo.get("latitude"),longitude=geo.get("longitude"),endereco=addr.get("address_line"),quantidade=len(units),ids=list(units),statuses=list(units.values()),rota=rid,motorista=str(r.get("driver","")),cliente=(addr.get("contact") or {}).get("name"),referencia=addr.get("comment"),bairro=addr.get("neighborhood"),cep=addr.get("zip_code"))
+            out.append(row)
+            if len(out)>10000: raise ValueError("Limite de 10 mil registros.")
+    if not out: raise ValueError("Arquivo sem paradas.")
+    return out
+
+@app.post("/api/rotas/{day}/{stage}")
+async def save_route_import(request: Request, day: date, stage: int):
+    auth(request)
+    csrf(request,request.headers.get("X-CSRF-Token"))
+    if stage not in (1,2): raise HTTPException(400,"Etapa inválida.")
+    raw=bytearray()
+    async for chunk in request.stream():
+        raw.extend(chunk)
+        if len(raw)>20*1024*1024: raise HTTPException(413,"Arquivo muito grande.")
+    try:
+        rows=normalize_routes(json.loads(raw.decode("utf-8-sig")),stage,str(day))
+    except (ValueError,TypeError,KeyError,AttributeError,OverflowError):
+        raise HTTPException(400,"Arquivo inválido, data divergente ou estrutura incompleta.")
+    with db() as c:
+        c.execute("BEGIN IMMEDIATE")
+        if stage==2 and not c.execute("SELECT 1 FROM route_imports WHERE day=? AND stage=1",(str(day),)).fetchone():
+            raise HTTPException(409,"Importe primeiro a distribuição.")
+        c.execute("INSERT INTO route_imports VALUES(?,?,?) ON CONFLICT(day,stage) DO UPDATE SET payload=excluded.payload",(str(day),stage,json.dumps(rows,ensure_ascii=False)))
+    return {"ok":True}
+
+@app.get("/api/rotas/{day}")
+def read_route_import(request: Request, day: date):
+    auth(request)
+    with db() as c:
+        stages={r["stage"]:json.loads(r["payload"]) for r in c.execute("SELECT stage,payload FROM route_imports WHERE day=?",(str(day),))}
+    first=stages.get(1,[]); second=stages.get(2,[])
+    # Correspondência conservadora por ID compartilhado, nunca apenas sequência.
+    by_id={}
+    for i,p in enumerate(second):
+        for sid in p["ids"]: by_id.setdefault(sid,set()).add(i)
+    matches={}
+    for i,p in enumerate(first):
+        candidates=set().union(*(by_id.get(s,set()) for s in p["ids"]))
+        if len(candidates)==1: matches[i]=next(iter(candidates))
+    counts={}
+    for j in matches.values(): counts[j]=counts.get(j,0)+1
+    used=set(); result=[]
+    for i,p in enumerate(first):
+        j=matches.get(i)
+        if j is not None and counts[j]==1:
+            q=second[j]; used.add(j)
+            merged={**p,**q,"numero":p["numero"],"rota_inicial":p["rota"],"ids":list(dict.fromkeys(p["ids"]+q["ids"])),"quantidade":max(p["quantidade"],q["quantidade"])}
+            if q["latitude"] is None: merged["latitude"]=p["latitude"]
+            if q["longitude"] is None: merged["longitude"]=p["longitude"]
+            result.append(merged)
+        else: result.append(p)
+    return {"progress":50*len(stages),"paradas":result,"sem_correspondencia":len(second)-len(used),"primeiras_sem_complemento":len(first)-len(used) if second else 0}
+
