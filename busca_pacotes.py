@@ -1,6 +1,8 @@
-"""Busca de pacotes no banco persistente do servidor MV Entregas."""
+"""Authenticated package lookup across imported route history."""
 import re
+import json
 import sqlite3
+from datetime import date
 from fastapi import Request
 
 def install(app, auth, render, database_path):
@@ -17,17 +19,30 @@ def install(app, auth, render, database_path):
                 try:
                     with sqlite3.connect(database_path, timeout=10) as conn:
                         conn.row_factory = sqlite3.Row
-                        registros = conn.execute(
-                            """SELECT shipment_id, address, zone_external_id, zone_name,
-                                      stop_sequence, total_shipments
-                               FROM synced_packages WHERE shipment_id = ?
-                               ORDER BY last_seen DESC LIMIT 10""",
-                            (shipment_id,),
-                        ).fetchall()
-                        resultados = [dict(r) for r in registros]
+                        days = conn.execute("SELECT DISTINCT day FROM route_imports ORDER BY day DESC").fetchall()
+                        # Reuse the map's matching logic, without inferring individual status from a stop match.
+                        endpoint = next(r.endpoint for r in app.routes if getattr(r,"path",None)=="/api/rotas/{day}" and "GET" in getattr(r,"methods",set()))
+                        for d in days:
+                            day = d["day"]
+                            for p in endpoint(request,date.fromisoformat(day))["paradas"]:
+                                ids = p.get("ids",[])
+                                initial = p.get("ids_iniciais",[])
+                                if shipment_id not in ids and shipment_id not in initial:
+                                    continue
+                                statuses = p.get("statuses",[])
+                                status = statuses[ids.index(shipment_id)] if shipment_id in ids and ids.index(shipment_id)<len(statuses) else None
+                                hours = p.get("horarios") or {}
+                                h = hours.get(("monday","tuesday","wednesday","thursday","friday","saturday","sunday")[date.fromisoformat(day).weekday()]) or {}
+                                horario = "Fechado" if h.get("is_closed") else "Aberto 24 horas" if h.get("is_open_all_time") else " / ".join(str(x.get("from",""))+" às "+str(x.get("to","")) for x in h.get("open_hours_ranges",[]))
+                                resultados.append(dict(shipment_id=shipment_id,address=p.get("endereco"),stop_sequence=p.get("numero"),total_shipments=p.get("quantidade"),zone_external_id=p.get("rota_inicial") or p.get("rota"),zone_name="",day=day,cliente=p.get("cliente"),motorista=p.get("motorista"),status=status,horario=horario,tipo=p.get("tipo_entrega"),referencia=p.get("referencia"),aproximado=shipment_id in initial and shipment_id not in ids))
+                        if not resultados:
+                            try:
+                                registros=conn.execute("SELECT shipment_id,address,zone_external_id,zone_name,stop_sequence,total_shipments FROM synced_packages WHERE shipment_id=? ORDER BY last_seen DESC LIMIT 10",(shipment_id,)).fetchall()
+                                resultados=[dict(r) for r in registros]
+                            except sqlite3.OperationalError:
+                                pass
                     if not resultados:
-                        mensagem = "Nenhum pacote encontrado com esse ID. Verifique a sincronização."
-                except sqlite3.Error:
-                    mensagem = "Não foi possível consultar os pacotes sincronizados."
-        return render(request, "buscar_pacote", pacote_id=shipment_id,
-                      resultados=resultados, mensagem=mensagem)
+                        mensagem="Nenhum pacote encontrado nos arquivos importados ou sincronizados."
+                except (sqlite3.Error,ValueError,KeyError,StopIteration):
+                    mensagem="Não foi possível consultar o histórico de pacotes."
+        return render(request,"buscar_pacote",pacote_id=shipment_id,resultados=resultados,mensagem=mensagem)
