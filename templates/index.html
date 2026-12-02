@@ -235,9 +235,24 @@
   </form>
 </section>
 {% if mensagem %}<section class="panel" role="status"><p>{{mensagem}}</p></section>{% endif %}
+{% if resultados %}
+<section class="panel" style="max-width:850px">
+<h2>Telefone do cliente</h2>
+<p class="muted">Número cadastrado manualmente para este ID de pacote. Use apenas contatos autorizados para a entrega.</p>
+<form method="post" action="/buscar-pacote/telefone" class="row">
+<input type="hidden" name="token" value="{{csrf}}">
+<input type="hidden" name="id" value="{{pacote_id}}">
+<div><label for="package-phone">Telefone</label><input id="package-phone" type="tel" name="phone" value="{{telefone or ''}}" maxlength="25" placeholder="(31) 99999-9999"></div>
+<button type="submit">Salvar telefone</button>
+</form>
+<small>{{ 'Telefone cadastrado. Para remover, limpe o campo e salve.' if telefone else 'Nenhum telefone cadastrado.' }}</small>
+</section>
+{% endif %}
 {% for item in resultados %}
 <section class="panel" style="max-width:850px">
   <h2>Pacote {{item.shipment_id}}</h2>
+  <p><strong>Data de chegada à agência:</strong> Não informada</p>
+  <p><strong>Data exata da entrega:</strong> Não informada</p>
   {% if item.day is defined %}
   <p><strong>Data do registro:</strong> {{item.day[8:10]}}/{{item.day[5:7]}}/{{item.day[:4]}}</p>
   <p><strong>Status:</strong> <span style="font-weight:bold;color:{{ {'delivered':'#15803d','pending':'#2563eb','failed':'#dc2626'}.get(item.status,'#64748b') }}">{{ {'delivered':'Entregue','pending':'Pendente','failed':'Falha'}.get(item.status,item.status or 'Não confirmado para este ID') }}</span></p>
