@@ -228,7 +228,7 @@
 {% elif page=='buscar_pacote' %}
 <section class="panel" style="max-width:850px">
   <h2>Buscar pacote</h2>
-  <p class="muted">Digite o ID do pacote para consultar o endereço registrado pelo coletor de zonas.</p>
+  <p class="muted">Digite o ID do pacote para consultar o histórico dos arquivos importados ou sincronizados.</p>
   <form method="get" action="/buscar-pacote" class="row">
     <div><label for="pacote-id">ID do pacote</label><input id="pacote-id" name="id" value="{{pacote_id}}" inputmode="numeric" pattern="[0-9]{8,20}" maxlength="20" placeholder="Digite o ID do pacote" required autofocus></div>
     <button type="submit">Buscar</button>
@@ -238,6 +238,16 @@
 {% for item in resultados %}
 <section class="panel" style="max-width:850px">
   <h2>Pacote {{item.shipment_id}}</h2>
+  {% if item.day is defined %}
+  <p><strong>Data do registro:</strong> {{item.day[8:10]}}/{{item.day[5:7]}}/{{item.day[:4]}}</p>
+  <p><strong>Status:</strong> <span style="font-weight:bold;color:{{ {'delivered':'#15803d','pending':'#2563eb','failed':'#dc2626'}.get(item.status,'#64748b') }}">{{ {'delivered':'Entregue','pending':'Pendente','failed':'Falha'}.get(item.status,item.status or 'Não confirmado para este ID') }}</span></p>
+  {% if item.aproximado %}<p class="muted">Dados do complemento associados à parada; o status individual deste ID não foi confirmado.</p>{% endif %}
+  <p><strong>Cliente:</strong> {{item.cliente or 'Não informado'}}</p>
+  <p><strong>Motorista:</strong> {{item.motorista or 'Não informado'}}</p>
+  <p><strong>Referência:</strong> {{item.referencia or 'Não informada'}}</p>
+  <p><strong>Tipo de local:</strong> {{ {'business':'Comercial','residential':'Residencial'}.get(item.tipo,item.tipo or 'Não informado') }}</p>
+  <p><strong>Funcionamento no dia:</strong> {{item.horario or 'Não informado'}}</p>
+  {% endif %}
   <p class="muted">Endereço de entrega</p>
   <p style="font-size:22px;font-weight:700;overflow-wrap:anywhere">{{item.address or 'Endereço ainda não coletado'}}</p>
   <div class="row">
