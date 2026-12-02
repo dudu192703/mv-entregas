@@ -247,7 +247,14 @@
   </div>
 </section>
 {% endfor %}
-{% elif page=='motoristas' %}<section class="panel"><h2>Adicionar motorista</h2><form method="post" action="/motoristas" class="row" id="new-driver"><input type="hidden" name="token" value="{{csrf}}"><div><label>Nome</label><input name="name" required></div><div><label>Placa</label><input name="plate" required aria-describedby="plate-msg"><small id="plate-msg" aria-live="polite"></small></div><div><label>CPF</label><input name="cpf" inputmode="numeric" required aria-describedby="cpf-msg"><small id="cpf-msg" aria-live="polite"></small></div><div><label>Valor por pacote (R$)</label><input name="rate" placeholder="3,50" required></div><button disabled>Salvar motorista</button></form><script>
+{% elif page=='motoristas' %}<section class="panel"><style>
+#new-driver{align-items:start}
+#new-driver>div{display:grid;grid-template-rows:24px 44px auto;align-content:start;min-width:0}
+#new-driver>div>label{margin:0;align-self:center}
+#new-driver>div>input{height:44px;box-sizing:border-box;width:100%;margin:0}
+#new-driver>div>small{display:block;min-height:20px;margin-top:4px;line-height:1.3}
+#new-driver>button{height:44px;box-sizing:border-box;margin-top:24px;align-self:start}
+</style><h2>Adicionar motorista</h2><form method="post" action="/motoristas" class="row" id="new-driver"><input type="hidden" name="token" value="{{csrf}}"><div><label>Nome</label><input name="name" required></div><div><label>Placa</label><input name="plate" required aria-describedby="plate-msg"><small id="plate-msg" aria-live="polite"></small></div><div><label>CPF</label><input name="cpf" inputmode="numeric" required aria-describedby="cpf-msg"><small id="cpf-msg" aria-live="polite"></small></div><div><label>Valor por pacote (R$)</label><input name="rate" placeholder="3,50" required></div><button disabled>Salvar motorista</button></form><script>
 (()=>{const f=document.getElementById('new-driver'),b=f.querySelector('button');
 function check(){
 const cpf=f.elements.cpf,plate=f.elements.plate;
