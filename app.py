@@ -455,7 +455,7 @@ def post_finalized_routes(c, raw, day):
         if key: groups.setdefault(key,[]).append(r)
     posted=0; warnings=[]
     for key, rr in groups.items():
-        if not all(str(r.get("status","")).lower() in ("finished","finalized","completed","finalizado") for r in rr):
+        if not all(str(r.get("status","")).lower() in ("close","finished","finalized","completed","finalizado") for r in rr):
             continue
         matches=c.execute("SELECT d.id,d.rate_cents FROM ml_driver_links l JOIN drivers d ON d.id=l.driver_id WHERE l.source_name=?",(key,)).fetchall()
         if not matches:
