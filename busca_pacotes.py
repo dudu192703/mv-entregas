@@ -3,9 +3,28 @@ import re
 import json
 import sqlite3
 from datetime import date
-from fastapi import Request
+from fastapi import Request, Form, HTTPException
+from fastapi.responses import RedirectResponse
+import hmac
 
 def install(app, auth, render, database_path):
+    def ensure_contacts(conn):
+        conn.execute("CREATE TABLE IF NOT EXISTS package_contacts (shipment_id TEXT PRIMARY KEY, phone TEXT NOT NULL)")
+    @app.post("/buscar-pacote/telefone")
+    def save_phone(request: Request, id: str=Form(...), phone: str=Form(""), token: str=Form(...)):
+        auth(request)
+        if not token or not hmac.compare_digest(token, request.session.get("csrf","")):
+            raise HTTPException(403,"Token inválido")
+        digits=re.sub(r"\D","",phone)
+        if not re.fullmatch(r"\d{8,20}",id) or (phone.strip() and not (10<=len(digits)<=15 and re.fullmatch(r"[+\d ()-]+",phone.strip()))):
+            raise HTTPException(400,"ID ou telefone inválido")
+        with sqlite3.connect(database_path,timeout=10) as conn:
+            ensure_contacts(conn)
+            if digits:
+                conn.execute("INSERT INTO package_contacts VALUES (?,?) ON CONFLICT(shipment_id) DO UPDATE SET phone=excluded.phone",(id,phone.strip()))
+            else:
+                conn.execute("DELETE FROM package_contacts WHERE shipment_id=?",(id,))
+        return RedirectResponse("/buscar-pacote?id="+id,303)
     @app.get("/buscar-pacote")
     def buscar_pacote(request: Request, id: str = ""):
         auth(request)
@@ -45,4 +64,10 @@ def install(app, auth, render, database_path):
                         mensagem="Nenhum pacote encontrado nos arquivos importados ou sincronizados."
                 except (sqlite3.Error,ValueError,KeyError,StopIteration):
                     mensagem="Não foi possível consultar o histórico de pacotes."
-        return render(request,"buscar_pacote",pacote_id=shipment_id,resultados=resultados,mensagem=mensagem)
+        telefone=""
+        if resultados:
+            with sqlite3.connect(database_path,timeout=10) as conn:
+                ensure_contacts(conn)
+                row=conn.execute("SELECT phone FROM package_contacts WHERE shipment_id=?",(shipment_id,)).fetchone()
+                telefone=row[0] if row else ""
+        return render(request,"buscar_pacote",pacote_id=shipment_id,resultados=resultados,mensagem=mensagem,telefone=telefone)
