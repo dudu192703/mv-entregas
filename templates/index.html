@@ -371,7 +371,24 @@ label.style.cssText='display:grid;place-items:center;background:'+color+';color:
 const popup=document.createElement('div');
 for(const line of ['Rota: '+p.rota,'Parada: '+p.numero,'Motorista: '+(p.motorista||'Não informado'),'Endereço: '+(p.endereco||'Não coletado'),'Cliente: '+(p.cliente||'Não informado'),'Referência: '+(p.referencia||''),'Pacotes: '+p.quantidade,'IDs: '+p.ids.join(', '),'Status: '+s.map(x=>({pending:'Pendente',delivered:'Entregue',failed:'Falha'}[x]||x)).join(', ')]){
 const d=document.createElement('div');d.textContent=line;popup.appendChild(d);}
-L.marker([lat,lon],{icon:L.divIcon({html:label,className:'',iconSize:[34,34],iconAnchor:[17,17]})}).bindPopup(popup).addTo(layer);bounds.push([lat,lon]);
+const commercial=p.tipo_entrega==='business'||(p.tipos_local||[]).includes('store');
+let marker;
+if(commercial){
+label.style.position='relative';
+const shop=document.createElement('span');shop.textContent='🏪';shop.setAttribute('aria-label','Ponto comercial');
+shop.style.cssText='position:absolute;top:-19px;left:50%;transform:translateX(-50%);font-size:18px;line-height:22px;background:white;border-radius:6px;padding:0 3px;box-shadow:0 1px 3px #777';
+label.appendChild(shop);
+const days=['sunday','monday','tuesday','wednesday','thursday','friday','saturday'];
+const names=['Domingo','Segunda','Terça','Quarta','Quinta','Sexta','Sábado'];
+const idx=new Date(el('route-day').value+'T12:00:00').getDay();
+const h=p.horarios||{};
+function hours(i){const d=h[days[i]];if(!d)return 'Horário não informado';if(d.is_closed)return 'Fechado';if(d.is_open_all_time)return 'Aberto 24 horas';return (d.open_hours_ranges||[]).map(r=>r.from+' às '+r.to).join(' / ')||'Horário não informado';}
+const tip=document.createElement('div');tip.textContent='Ponto comercial'+(p.nome_local?' — '+p.nome_local:'')+' | '+names[idx]+': '+hours(idx);
+const heading=document.createElement('strong');heading.textContent='Ponto comercial'+(p.nome_local?' — '+p.nome_local:'');popup.appendChild(heading);
+for(const i of [idx,...days.map((_,i)=>i).filter(i=>i!==idx)]){const line=document.createElement('div');line.textContent=names[i]+': '+hours(i);if(i===idx)line.style.fontWeight='bold';popup.appendChild(line);}
+marker=L.marker([lat,lon],{icon:L.divIcon({html:label,className:'',iconSize:[34,34],iconAnchor:[17,17]})}).bindPopup(popup).bindTooltip(tip,{direction:'top',offset:[0,-24]}).addTo(layer);
+}else{marker=L.marker([lat,lon],{icon:L.divIcon({html:label,className:'',iconSize:[34,34],iconAnchor:[17,17]})}).bindPopup(popup).addTo(layer);}
+bounds.push([lat,lon]);
 }
 if(fit&&bounds.length)map.fitBounds(bounds,{padding:[30,30],maxZoom:17});
 status.textContent=bounds.length+' paradas visíveis · '+skipped+' sem coordenadas · '+(info.progress||0)+'% importado · '+(info.sem_correspondencia||0)+' complementos sem correspondência';
