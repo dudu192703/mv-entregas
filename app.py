@@ -72,11 +72,16 @@ with db() as c:
         c.execute("ALTER TABLE ml_progress ADD COLUMN status TEXT NOT NULL DEFAULT 'em_progresso'")
     if "finalized_at" not in columns:
         c.execute("ALTER TABLE ml_progress ADD COLUMN finalized_at TEXT")
-    c.execute("""CREATE VIEW IF NOT EXISTS combined_deliveries AS
+    if "source" not in {r["name"] for r in c.execute("PRAGMA table_info(deliveries)")}:
+        c.execute("ALTER TABLE deliveries ADD COLUMN source TEXT NOT NULL DEFAULT 'manual'")
+    c.execute("CREATE UNIQUE INDEX IF NOT EXISTS route_daily_unique ON deliveries(driver_id,day) WHERE source='route_file'")
+    c.execute("DROP VIEW IF EXISTS combined_deliveries")
+    c.execute("""CREATE VIEW combined_deliveries AS
       SELECT driver_id,day,packages,rate_cents FROM deliveries
       UNION ALL
       SELECT m.driver_id,m.day,m.packages,d.rate_cents
-      FROM ml_progress m JOIN drivers d ON d.id=m.driver_id""")
+      FROM ml_progress m JOIN drivers d ON d.id=m.driver_id
+      WHERE NOT EXISTS (SELECT 1 FROM deliveries e WHERE e.driver_id=m.driver_id AND e.day=m.day AND e.source='route_file')""")
 
 class MLDriver(BaseModel):
     nome: str = Field(min_length=3, max_length=160)
@@ -442,6 +447,43 @@ def normalize_routes(data, stage, day):
     if not out: raise ValueError("Arquivo sem paradas.")
     return out
 
+def post_finalized_routes(c, raw, day):
+    routes=raw if isinstance(raw,list) else raw.get("rotas",[raw])
+    groups={}
+    for r in routes:
+        key=normalize_name(str(r.get("driver") or ""))
+        if key: groups.setdefault(key,[]).append(r)
+    posted=0; warnings=[]
+    for key, rr in groups.items():
+        if not all(str(r.get("status","")).lower() in ("finished","finalized","completed","finalizado") for r in rr):
+            continue
+        matches=c.execute("SELECT d.id,d.rate_cents FROM ml_driver_links l JOIN drivers d ON d.id=l.driver_id WHERE l.source_name=?",(key,)).fetchall()
+        if not matches:
+            matches=[d for d in c.execute("SELECT id,name,rate_cents FROM drivers") if normalize_name(d["name"])==key]
+        if len(matches)!=1 or matches[0]["rate_cents"]<=0:
+            warnings.append("Motorista sem cadastro único ou tarifa válida: "+str(rr[0].get("driver")))
+            continue
+        d=matches[0]; did=d["id"]
+        if c.execute("SELECT 1 FROM deliveries WHERE driver_id=? AND day=? AND source!='route_file'",(did,day)).fetchone():
+            warnings.append("Lançamento manual existente; confira antes de importar: "+str(rr[0].get("driver")))
+            continue
+        units={}
+        for r in rr:
+            for p in r.get("stops",[]):
+                for u in p.get("transportUnits",[]):
+                    units.setdefault(str(u["id"]),set()).add(str(u.get("status","")))
+        if any(len(v)>1 for v in units.values()):
+            warnings.append("Status conflitantes: "+str(rr[0].get("driver")))
+            continue
+        n=sum(v=={"delivered"} for v in units.values())
+        prior=c.execute("SELECT id FROM deliveries WHERE driver_id=? AND day=? AND source='route_file'",(did,day)).fetchone()
+        if prior:
+            c.execute("UPDATE deliveries SET packages=? WHERE id=?",(n,prior["id"]))
+        else:
+            c.execute("INSERT INTO deliveries(driver_id,day,packages,rate_cents,source) VALUES(?,?,?,?, 'route_file')",(did,day,n,d["rate_cents"]))
+        posted+=1
+    return posted,warnings
+
 @app.post("/api/rotas/{day}/{stage}")
 async def save_route_import(request: Request, day: date, stage: int):
     auth(request)
@@ -452,7 +494,8 @@ async def save_route_import(request: Request, day: date, stage: int):
         raw.extend(chunk)
         if len(raw)>20*1024*1024: raise HTTPException(413,"Arquivo muito grande.")
     try:
-        rows=normalize_routes(json.loads(raw.decode("utf-8-sig")),stage,str(day))
+        parsed=json.loads(raw.decode("utf-8-sig"))
+        rows=normalize_routes(parsed,stage,str(day))
     except (ValueError,TypeError,KeyError,AttributeError,OverflowError):
         raise HTTPException(400,"Arquivo inválido, data divergente ou estrutura incompleta.")
     with db() as c:
@@ -460,7 +503,8 @@ async def save_route_import(request: Request, day: date, stage: int):
         if stage==2 and not c.execute("SELECT 1 FROM route_imports WHERE day=? AND stage=1",(str(day),)).fetchone():
             raise HTTPException(409,"Importe primeiro a distribuição.")
         c.execute("INSERT INTO route_imports VALUES(?,?,?) ON CONFLICT(day,stage) DO UPDATE SET payload=excluded.payload",(str(day),stage,json.dumps(rows,ensure_ascii=False)))
-    return {"ok":True}
+        posted,warnings=post_finalized_routes(c,parsed,str(day)) if stage==2 else (0,[])
+    return {"ok":True,"lancamentos":posted,"avisos":warnings}
 
 @app.get("/api/rotas/{day}")
 def read_route_import(request: Request, day: date):
