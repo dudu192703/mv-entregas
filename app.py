@@ -436,7 +436,7 @@ def normalize_routes(data, stage, day):
             else:
                 addr=p["address"]; geo=addr.get("geolocation") or {}
                 units={str(u["id"]):str(u.get("status","pending")) for u in p["transportUnits"]}
-                row=dict(numero=p["sequence"],latitude=geo.get("latitude"),longitude=geo.get("longitude"),endereco=addr.get("address_line"),quantidade=len(units),ids=list(units),statuses=list(units.values()),rota=rid,motorista=str(r.get("driver","")),cliente=(addr.get("contact") or {}).get("name"),referencia=addr.get("comment"),bairro=addr.get("neighborhood"),cep=addr.get("zip_code"))
+                row=dict(numero=p["sequence"],latitude=geo.get("latitude"),longitude=geo.get("longitude"),endereco=addr.get("address_line"),quantidade=len(units),ids=list(units),statuses=list(units.values()),rota=rid,motorista=str(r.get("driver","")),cliente=(addr.get("contact") or {}).get("name"),referencia=addr.get("comment"),bairro=addr.get("neighborhood"),cep=addr.get("zip_code"),tipo_entrega=addr.get("delivery_preference"),tipos_local=(addr.get("location") or {}).get("types",[]),nome_local=(addr.get("location") or {}).get("name"),horarios=addr.get("location_hours") or {})
             out.append(row)
             if len(out)>10000: raise ValueError("Limite de 10 mil registros.")
     if not out: raise ValueError("Arquivo sem paradas.")
