@@ -468,13 +468,26 @@ def read_route_import(request: Request, day: date):
     with db() as c:
         stages={r["stage"]:json.loads(r["payload"]) for r in c.execute("SELECT stage,payload FROM route_imports WHERE day=?",(str(day),))}
     first=stages.get(1,[]); second=stages.get(2,[])
-    # Correspondência conservadora por ID compartilhado, nunca apenas sequência.
-    by_id={}
-    for i,p in enumerate(second):
-        for sid in p["ids"]: by_id.setdefault(sid,set()).add(i)
+    # Match only unique shared IDs or unique exact sequence and coordinates.
+    def key(p):
+        try:
+            if p["latitude"] is None or p["longitude"] is None: return None
+            return (str(p["numero"]),float(p["latitude"]),float(p["longitude"]))
+        except (ValueError,TypeError,KeyError): return None
+    by_id={}; by_key={}; first_keys={}
+    for j,q in enumerate(second):
+        for sid in q["ids"]: by_id.setdefault(sid,set()).add(j)
+        k=key(q)
+        if k is not None: by_key.setdefault(k,set()).add(j)
+    for p in first:
+        k=key(p)
+        if k is not None: first_keys[k]=first_keys.get(k,0)+1
     matches={}
     for i,p in enumerate(first):
         candidates=set().union(*(by_id.get(s,set()) for s in p["ids"]))
+        k=key(p)
+        if not candidates and k is not None and first_keys[k]==1:
+            candidates=by_key.get(k,set())
         if len(candidates)==1: matches[i]=next(iter(candidates))
     counts={}
     for j in matches.values(): counts[j]=counts.get(j,0)+1
@@ -483,10 +496,13 @@ def read_route_import(request: Request, day: date):
         j=matches.get(i)
         if j is not None and counts[j]==1:
             q=second[j]; used.add(j)
-            merged={**p,**q,"numero":p["numero"],"rota_inicial":p["rota"],"ids":list(dict.fromkeys(p["ids"]+q["ids"])),"quantidade":max(p["quantidade"],q["quantidade"])}
+            merged={**p,**q,"numero":p["numero"],"rota_inicial":p["rota"],"ids_iniciais":p["ids"]}
             if q["latitude"] is None: merged["latitude"]=p["latitude"]
             if q["longitude"] is None: merged["longitude"]=p["longitude"]
             result.append(merged)
         else: result.append(p)
+    # Keep unmatched complement records visible without claiming a match.
+    for j,q in enumerate(second):
+        if j not in used: result.append({**q,"sem_correspondencia":True})
     return {"progress":50*len(stages),"paradas":result,"sem_correspondencia":len(second)-len(used),"primeiras_sem_complemento":len(first)-len(used) if second else 0}
 
