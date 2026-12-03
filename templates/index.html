@@ -96,6 +96,32 @@
 .settings-grid button{max-width:100%;white-space:normal}
 @media(max-width:1050px){.settings-grid{grid-template-columns:1fr;max-width:720px}}
 @media(max-width:700px){.settings-grid .panel{padding:17px}.settings-grid h2{font-size:20px}}
+
+/* Dark logistics theme */
+.layout{color-scheme:dark;background:radial-gradient(ellipse at 80% 0,#22252d,#101218 55%);color:#f5f6fa}
+.layout main{padding:24px;min-width:0}
+.layout header{margin-bottom:16px}.layout header h1{font-size:32px;letter-spacing:-1px;margin:0}
+.mv-sidebar{width:240px;background:linear-gradient(145deg,#10131a,#08090d);border-right:1px solid #34343b;padding:20px 12px}
+.mv-logo-art{width:125px;height:62px}.mv-logo-art path,.mv-logo-art circle{stroke:#ffd400}.mv-logo-name{font-size:26px}.mv-logo-name .mv-name-white{color:#ffd400}.mv-logo-name .mv-name-yellow{color:white;background:none;padding:0 0 0 4px}
+.mv-logo:after{content:"Gestão de Coletas e Entregas";display:block;font-size:11px;color:#c5c9d1;margin-top:9px}
+.mv-nav{gap:3px}.mv-nav a,.mv-nav button,.mv-nav .mv-disabled{min-height:43px;font-size:15px;padding:10px 13px;gap:12px}.mv-nav svg{width:22px;height:22px}.mv-nav a.active{background:linear-gradient(110deg,#ffe600,#ffb800);box-shadow:0 0 16px #ffc40033}
+.mv-brand-footer{margin-top:auto;padding:22px 12px 5px;color:#9ca3af;font-size:12px;border-bottom:4px solid #ffc400}
+.layout .panel,.layout .card,.dash-panel{background:linear-gradient(145deg,#1c2029,#12151c);color:#f5f6fa;border:1px solid #414650;box-shadow:0 6px 20px #0005}
+.layout .dash-panel{border-color:#9c790d;box-shadow:0 0 14px #ffcc0014}
+.dashboard-head{position:relative;isolation:isolate;overflow:hidden;min-height:142px;padding:22px;border-radius:16px;background:linear-gradient(105deg,#171b23 30%,#3c3020 78%,#171b23);border-bottom:3px solid #ffca00}
+.hero-van{position:absolute;z-index:-1;right:8px;bottom:0;width:min(48%,420px);opacity:.55}
+.dashboard-head h2{font-size:26px}.dashboard-head p,.dash-panel .sub,.layout .muted,.layout .sub{color:#b5bdca}
+.period-switch{background:#141820;border-color:#555b66}.period-switch a{color:#e5e7eb}.period-switch a.selected{background:#ffce00;color:#141414}
+.kpi-grid{gap:14px}.kpi{--accent:#ffd400;--shade:#332a12;background:linear-gradient(135deg,var(--shade),#151922);border:1px solid var(--accent);box-shadow:0 0 15px color-mix(in srgb,var(--accent) 24%,transparent),inset 0 0 14px color-mix(in srgb,var(--accent) 10%,transparent);padding:17px}
+.kpi:nth-child(2){--accent:#00aaff;--shade:#102d45}.kpi:nth-child(3){--accent:#32dc69;--shade:#103b25}.kpi:nth-child(4){--accent:#c65cff;--shade:#321744}
+.kpi-top,.kpi small{color:#e2e8f0}.kpi strong{color:white;font-size:34px}.kpi-icon{background:color-mix(in srgb,var(--accent) 15%,transparent);color:var(--accent);border:1px solid var(--accent);border-radius:50%}
+.chart-bars{background:repeating-linear-gradient(to top,transparent 0,transparent 55px,#ffffff20 56px);border-color:#50545e;overflow-y:hidden}.chart-col .value,.chart-col .tick{color:#e5e7eb}.chart-col .fill{width:min(80%,86px);background:linear-gradient(#ffe600,#ff9800);box-shadow:0 0 9px #ffc40035}
+.rank-item{border-color:#353944;padding:12px 8px}.rank-num{background:#ffcc00;color:#151515;border-radius:50%;box-shadow:0 0 0 3px #ffcc0033}.rank-item:nth-of-type(2) .rank-num{background:#d1d5db}.rank-item:nth-of-type(3) .rank-num{background:#d9904b}.rank-name small{color:#c4cad5}.rank-qty{background:linear-gradient(#ffe600,#ffb800);color:#161616;border-radius:8px;padding:8px}
+.driver-track,.summary-cell{background:#282d37}.summary-cell small{color:#b5bdca}
+.layout input,.layout select,.layout textarea{background:#161b24;color:#f5f6fa;border-color:#505867}.layout th{background:#272d38;color:#f5f6fa}.layout td{border-color:#383e49}.layout button,.layout .btn{color:#151515;background:linear-gradient(#ffe600,#ffbf00)}.layout .mv-nav button{background:transparent;color:white}
+.layout .leaflet-popup-content-wrapper,.layout .leaflet-popup-tip{background:#202630;color:#fff}
+@media(min-width:1101px){.dashboard-grid{grid-template-columns:minmax(0,1.3fr) minmax(260px,1fr)}}
+@media(max-width:700px){.mv-sidebar{width:100%;height:auto;min-height:0;padding:10px;position:relative}.mv-nav{flex-direction:row;overflow-x:auto}.mv-nav a,.mv-nav button,.mv-nav .mv-disabled{width:auto;white-space:nowrap;font-size:13px}.mv-brand-footer{display:none}.layout main{padding:12px}.hero-van{opacity:.2}.dashboard-head{padding:14px}.kpi{padding:12px}.kpi strong{font-size:26px}}
 </style></head><body>
 {% if page == 'login' %}
 <div class="login">
@@ -137,38 +163,23 @@
 <div class="mv-logo-name"><span class="mv-name-white">MV</span><span class="mv-name-yellow">Entregas</span></div>
 </div>
 <nav class="mv-nav" aria-label="Menu principal">
-<a href="/" class="{{'active' if page=='dashboard' else ''}}" {% if page=='configuracoes' %}
-<div class="settings-grid">
-<section class="panel"><h2>Baixar dados</h2>
-<p>Baixe um ZIP com todos os motoristas, entregas e registros. O arquivo contém dados pessoais: guarde em local seguro.</p>
-{% if mensagem %}<p role="status">{{mensagem}}</p>{% endif %}
-<form method="post" action="/configuracoes/baixar"><input type="hidden" name="token" value="{{csrf}}"><button type="submit">Baixar dados (ZIP)</button></form>
-</section>
-<section class="panel"><h2>Restaurar dados</h2>
-<p><strong>Atenção:</strong> esta operação substitui todos os dados existentes; não combina registros. Baixe primeiro uma cópia do servidor.</p>
-<form method="post" action="/configuracoes/restaurar" enctype="multipart/form-data" onsubmit="return confirm('Substituir todos os dados atuais pelo backup?')">
-<input type="hidden" name="token" value="{{csrf}}">
-<label>Selecione o ZIP<input type="file" name="arquivo" accept=".zip,application/zip" required></label>
-<button type="submit">Restaurar dados</button></form></section>
-</div>
-{% elif page=='dashboard' %}aria-current="page"{% endif %}><svg viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/></svg>Dashboard</a>
-<a href="/motoristas" class="{{'active' if page=='motoristas' else ''}}" {% if page=='motoristas' %}aria-current="page"{% endif %}><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M2 20v-2a6 6 0 0 1 12 0v2zM16 5a3 3 0 0 1 0 6m1 4a5 5 0 0 1 5 5"/></svg>Motoristas</a>
+<a href="/" class="{{'active' if page=='dashboard' else ''}}" {% if page=='dashboard' %}aria-current="page"{% endif %}><svg viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/></svg>Dashboard</a>
 <a href="/rotas" class="{{'active' if page=='rotas' else ''}}"><svg viewBox="0 0 24 24"><path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10M8 4l9 5"/></svg>Rotas</a>
-<a href="/relatorios" class="{{'active' if page=='relatorios' else ''}}" {% if page=='relatorios' %}aria-current="page"{% endif %}><svg viewBox="0 0 24 24"><rect x="3" y="13" width="4" height="8" rx="1"/><rect x="10" y="8" width="4" height="13" rx="1"/><rect x="17" y="3" width="4" height="18" rx="1"/></svg>Relatórios</a>
-<a href="/historico" class="{{'active' if page=='historico' else ''}}"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></svg>Histórico</a>
+<a href="/motoristas" class="{{'active' if page=='motoristas' else ''}}" {% if page=='motoristas' %}aria-current="page"{% endif %}><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M2 20v-2a6 6 0 0 1 12 0v2zM16 5a3 3 0 0 1 0 6m1 4a5 5 0 0 1 5 5"/></svg>Motoristas</a>
+<a href="/clientes" class="{{'active' if page=='clientes' else ''}}" {% if page=='clientes' %}aria-current="page"{% endif %}><svg viewBox="0 0 24 24"><circle cx="12" cy="7" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2z"/></svg>Clientes</a>
+<a href="/score" class="{{'active' if page=='score' else ''}}"><svg viewBox="0 0 24 24"><path d="M3 19h18M5 15l5-5 4 3 6-9"/></svg>Score</a>
 <a href="/mapa" class="{{'active' if page=='mapa' else ''}}"><svg viewBox="0 0 24 24"><path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15M15 6v15"/></svg>Mapa</a>
 <a href="/arquivos" class="{{'active' if page=='arquivos' else ''}}"><svg viewBox="0 0 24 24"><path d="M3 5h7l2 3h9v12H3z"/></svg>Arquivos</a>
-<a href="/score" class="{{'active' if page=='score' else ''}}"><svg viewBox="0 0 24 24"><path d="M3 19h18M5 15l5-5 4 3 6-9"/></svg>Score</a>
-<a href="/clientes" class="{{'active' if page=='clientes' else ''}}" {% if page=='clientes' %}aria-current="page"{% endif %}><svg viewBox="0 0 24 24"><circle cx="12" cy="7" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2z"/></svg>Clientes</a>
 <a href="/buscar-pacote" class="{{'active' if page=='buscar_pacote' else ''}}" {% if page=='buscar_pacote' %}aria-current="page"{% endif %}><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>Buscar Pacote</a>
-<div class="mv-divider"></div>
+<a href="/relatorios" class="{{'active' if page=='relatorios' else ''}}" {% if page=='relatorios' %}aria-current="page"{% endif %}><svg viewBox="0 0 24 24"><rect x="3" y="13" width="4" height="8" rx="1"/><rect x="10" y="8" width="4" height="13" rx="1"/><rect x="17" y="3" width="4" height="18" rx="1"/></svg>Relatórios</a>
+<a href="/historico" class="{{'active' if page=='historico' else ''}}"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></svg>Histórico</a>
 <a href="/configuracoes" class="{{'active' if page=='configuracoes' else ''}}"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M10 2h4l1 3 2 1 3-1 2 4-2 2v2l2 2-2 4-3-1-2 1-1 3h-4l-1-3-2-1-3 1-2-4 2-2v-2L2 9l2-4 3 1 2-1z"/></svg>Configurações</a>
-<form method="post" action="/logout" class="mv-logout"><input type="hidden" name="token" value="{{csrf}}"><button type="submit"><svg viewBox="0 0 24 24"><path d="M10 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5M14 7l5 5-5 5M8 12h11"/></svg>Sair</button></form>
-</nav>
-<div class="mv-boxes" aria-hidden="true"><div class="mv-box mv-box-back"><span>↔</span></div><div class="mv-box mv-box-front"><span>↔</span></div></div>
+<div class="mv-divider"></div><span class="mv-disabled" aria-disabled="true" title="Em breve"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 4 16 4 16 0V5M4 12c0 4 16 4 16 0"/></svg>Backup</span>
+<form method="post" action="/logout" class="mv-logout"><input type="hidden" name="token" value="{{csrf}}"><button type="submit"><svg viewBox="0 0 24 24"><path d="M10 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5M14 7l5 5-5 5M8 12h11"/></svg>Sair</button></form></nav>
+<div class="mv-brand-footer">MV Entregas</div>
 </aside><main><header><h1>{{ {'dashboard':'Dashboard','motoristas':'Motoristas','relatorios':'Relatórios','configuracoes':'Configurações','historico':'Histórico','buscar_pacote':'Buscar Pacote','mapa':'Mapa','arquivos':'Arquivos','clientes':'Clientes','rotas':'Rotas','score':'Score'}[page] }}</h1><form method="post" action="/logout"><input type="hidden" name="token" value="{{csrf}}"><button>Sair</button></form></header>
 {% if page=='dashboard' %}
-<div class="dashboard-head">
+<div class="dashboard-head"><svg class="hero-van" viewBox="0 0 420 150" aria-hidden="true"><defs><linearGradient id="vanBody" x2="0" y2="1"><stop stop-color="#fff"/><stop offset="1" stop-color="#9ca3af"/></linearGradient></defs><path d="M0 130H420" stroke="#facc15" stroke-width="3"/><path d="M65 113V36Q65 23 80 23H257Q275 23 285 38L334 48 365 85V113Z" fill="url(#vanBody)" stroke="#30343b" stroke-width="3"/><path d="M280 43L326 54 347 80H280Z" fill="#172330"/><path d="M67 89L277 75 360 99V112H67Z" fill="#ffcc00"/><text x="104" y="65" font-size="28" font-weight="900" font-style="italic" fill="#17191e">MV Entregas</text><circle cx="118" cy="114" r="23" fill="#111827" stroke="#737b86" stroke-width="5"/><circle cx="314" cy="114" r="23" fill="#111827" stroke="#737b86" stroke-width="5"/></svg>
   <div><h2>Visão geral das entregas</h2><p>Indicadores atualizados com os lançamentos cadastrados • {{period_label}}</p></div>
   <div class="period-switch" aria-label="Filtrar período">
     {% for key,label in [('dia','Hoje'),('semana','Semana'),('quinzena','Quinzena'),('mes','Mês')] %}
@@ -311,6 +322,20 @@
   </div>
 </section>
 {% endfor %}
+{% elif page=='configuracoes' %}
+<div class="settings-grid">
+<section class="panel"><h2>Baixar dados</h2>
+<p>Baixe um ZIP com todos os motoristas, entregas e registros. O arquivo contém dados pessoais: guarde em local seguro.</p>
+{% if mensagem %}<p role="status">{{mensagem}}</p>{% endif %}
+<form method="post" action="/configuracoes/baixar"><input type="hidden" name="token" value="{{csrf}}"><button type="submit">Baixar dados (ZIP)</button></form>
+</section>
+<section class="panel"><h2>Restaurar dados</h2>
+<p><strong>Atenção:</strong> esta operação substitui todos os dados existentes; não combina registros. Baixe primeiro uma cópia do servidor.</p>
+<form method="post" action="/configuracoes/restaurar" enctype="multipart/form-data" onsubmit="return confirm('Substituir todos os dados atuais pelo backup?')">
+<input type="hidden" name="token" value="{{csrf}}">
+<label>Selecione o ZIP<input type="file" name="arquivo" accept=".zip,application/zip" required></label>
+<button type="submit">Restaurar dados</button></form></section>
+</div>
 {% elif page=='motoristas' %}<section class="panel"><style>
 #new-driver{align-items:start}
 #new-driver>div{display:grid;grid-template-rows:24px 44px auto;align-content:start;min-width:0}
