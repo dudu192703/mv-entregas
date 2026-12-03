@@ -534,6 +534,45 @@ async def save_route_import(request: Request, day: date, stage: int):
     return {"ok":True,"lancamentos":posted,"avisos":warnings}
 
 
+
+class RouteStatusEdit(BaseModel):
+    route: str
+    shipment: str
+    status: str
+    token: str
+
+def ensure_route_status(c):
+    c.execute("""CREATE TABLE IF NOT EXISTS route_status_edits (
+      id INTEGER PRIMARY KEY, day TEXT NOT NULL, route TEXT NOT NULL,
+      shipment TEXT NOT NULL, status TEXT NOT NULL, original TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)""")
+
+def apply_route_status(c, day, rows):
+    ensure_route_status(c)
+    edits={(r["route"],r["shipment"]):r["status"] for r in c.execute(
+        "SELECT route,shipment,status FROM route_status_edits WHERE day=? ORDER BY id",(day,))}
+    for p in rows:
+        p["statuses"]=[edits.get((str(p["rota"]),str(sid)),status)
+                       for sid,status in zip(p.get("ids") or [],p.get("statuses") or [])]
+    return rows
+
+@app.post("/api/rotas/{day}/status")
+def edit_route_status(request: Request, day: date, edit: RouteStatusEdit):
+    auth(request)
+    csrf(request,edit.token)
+    if edit.status not in ("delivered","failed","pending"):
+        raise HTTPException(400,"Status inválido")
+    with db() as c:
+        rec=c.execute("SELECT payload FROM route_imports WHERE day=? AND stage=2",(str(day),)).fetchone()
+        if not rec: raise HTTPException(404,"Importe o arquivo 2 primeiro")
+        matches=[status for p in json.loads(rec["payload"]) if str(p["rota"])==edit.route
+                 for sid,status in zip(p.get("ids") or [],p.get("statuses") or []) if str(sid)==edit.shipment]
+        if len(matches)!=1: raise HTTPException(409,"Pacote inexistente ou duplicado na rota")
+        ensure_route_status(c)
+        c.execute("INSERT INTO route_status_edits(day,route,shipment,status,original) VALUES(?,?,?,?,?)",
+                  (str(day),edit.route,edit.shipment,edit.status,matches[0]))
+    return {"ok":True}
+
 @app.get("/score", response_class=HTMLResponse)
 def score(request: Request, start: str = "", end: str = "", aba: str = "motoristas", q: str = ""):
     auth(request)
@@ -551,7 +590,7 @@ def score(request: Request, start: str = "", end: str = "", aba: str = "motorist
     units={}
     with db() as c:
         for rec in c.execute("SELECT day,payload FROM route_imports WHERE stage=2 AND day BETWEEN ? AND ?",(start,end)):
-            for p in json.loads(rec["payload"]):
+            for p in apply_route_status(c,rec["day"],json.loads(rec["payload"])):
                 name=str(p.get("cliente" if aba=="clientes" else "motorista") or "").strip()
                 addr=str(p.get("endereco") or "").strip() if aba=="clientes" else ""
                 if not name or (aba=="clientes" and not addr): continue
@@ -642,6 +681,7 @@ def read_route_import(request: Request, day: date):
     auth(request)
     with db() as c:
         stages={r["stage"]:json.loads(r["payload"]) for r in c.execute("SELECT stage,payload FROM route_imports WHERE day=?",(str(day),))}
+        if 2 in stages: stages[2]=apply_route_status(c,str(day),stages[2])
     first=stages.get(1,[]); second=stages.get(2,[])
     # Match only unique shared IDs or unique exact sequence and coordinates.
     def key(p):
