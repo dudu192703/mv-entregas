@@ -236,11 +236,11 @@
 {% for cliente in clientes %}
 <section class="panel">
 <h2>{{cliente.nome}}</h2>
-<p>{{cliente.enderecos|length}} endereço(s) registrado(s)</p>
+<p>{{cliente.enderecos|length}} endereço(s) registrado(s)</p><p><strong style="color:#15803d">{{cliente.total_entregues}} pacote(s) entregue(s)</strong></p>
 {% for e in cliente.enderecos %}
 <div style="border-top:1px solid #ddd;padding:12px 0;overflow-wrap:anywhere">
 <strong>Endereço {{loop.index}}</strong><p>{{e.endereco}}{% if e.bairro %} — {{e.bairro}}{% endif %}{% if e.cep %} — CEP {{e.cep}}{% endif %}</p>
-<small>{{'Entrega registrada' if e.entregue else 'Sem entrega confirmada no histórico'}}</small>
+<small><strong>{{e.total_entregues}} pacote(s) entregue(s) neste endereço</strong></small>
 </div>
 {% endfor %}
 </section>
