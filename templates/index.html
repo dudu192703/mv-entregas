@@ -122,6 +122,12 @@
 .layout .leaflet-popup-content-wrapper,.layout .leaflet-popup-tip{background:#202630;color:#fff}
 @media(min-width:1101px){.dashboard-grid{grid-template-columns:minmax(0,1.3fr) minmax(260px,1fr)}}
 @media(max-width:700px){.mv-sidebar{width:100%;height:auto;min-height:0;padding:10px;position:relative}.mv-nav{flex-direction:row;overflow-x:auto}.mv-nav a,.mv-nav button,.mv-nav .mv-disabled{width:auto;white-space:nowrap;font-size:13px}.mv-brand-footer{display:none}.layout main{padding:12px}.hero-van{opacity:.2}.dashboard-head{padding:14px}.kpi{padding:12px}.kpi strong{font-size:26px}}
+
+.dashboard-main>header{justify-content:flex-end;margin:0 0 8px}.dashboard-main>header h1{display:none}
+.dashboard-head{min-height:185px;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;background:linear-gradient(90deg,#11151e 0%,#11151ee8 30%,#11151e22 65%,#11151e88 100%),url('https://raw.githubusercontent.com/dudu192703/mv-entregas/main/mv-banner.jpg') right center/auto 100% no-repeat,#1c2029;padding:22px 24px;gap:12px}
+.hero-copy{align-self:center}.hero-copy h2{font-size:42px;line-height:1.1;margin:0 0 5px;color:white}.hero-copy h3{font-size:21px;margin:0 0 8px;font-weight:500}.hero-copy h2:before{content:"▥";color:#ffcc00;margin-right:12px}.hero-copy p{font-size:12px;max-width:430px}.dashboard-head .period-switch{align-self:end;position:relative;background:#11151ee8}
+.kpi{min-height:145px}.kpi strong{font-size:36px}.dash-panel h3{font-size:21px}.rank-item{background:#ffffff04;border-radius:10px;margin-bottom:6px}
+@media(max-width:900px){.dashboard-head{grid-template-columns:1fr;background-size:auto 100%;min-height:190px}.hero-copy h2{font-size:32px}.dashboard-head .period-switch{justify-self:start}}
 </style></head><body>
 {% if page == 'login' %}
 <div class="login">
@@ -177,10 +183,10 @@
 <div class="mv-divider"></div><span class="mv-disabled" aria-disabled="true" title="Em breve"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 4 16 4 16 0V5M4 12c0 4 16 4 16 0"/></svg>Backup</span>
 <form method="post" action="/logout" class="mv-logout"><input type="hidden" name="token" value="{{csrf}}"><button type="submit"><svg viewBox="0 0 24 24"><path d="M10 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5M14 7l5 5-5 5M8 12h11"/></svg>Sair</button></form></nav>
 <div class="mv-brand-footer">MV Entregas</div>
-</aside><main><header><h1>{{ {'dashboard':'Dashboard','motoristas':'Motoristas','relatorios':'Relatórios','configuracoes':'Configurações','historico':'Histórico','buscar_pacote':'Buscar Pacote','mapa':'Mapa','arquivos':'Arquivos','clientes':'Clientes','rotas':'Rotas','score':'Score'}[page] }}</h1><form method="post" action="/logout"><input type="hidden" name="token" value="{{csrf}}"><button>Sair</button></form></header>
+</aside><main class="{{'dashboard-main' if page=='dashboard' else ''}}"><header><h1>{{ {'dashboard':'Dashboard','motoristas':'Motoristas','relatorios':'Relatórios','configuracoes':'Configurações','historico':'Histórico','buscar_pacote':'Buscar Pacote','mapa':'Mapa','arquivos':'Arquivos','clientes':'Clientes','rotas':'Rotas','score':'Score'}[page] }}</h1><form method="post" action="/logout"><input type="hidden" name="token" value="{{csrf}}"><button>Sair</button></form></header>
 {% if page=='dashboard' %}
-<div class="dashboard-head"><svg class="hero-van" viewBox="0 0 420 150" aria-hidden="true"><defs><linearGradient id="vanBody" x2="0" y2="1"><stop stop-color="#fff"/><stop offset="1" stop-color="#9ca3af"/></linearGradient></defs><path d="M0 130H420" stroke="#facc15" stroke-width="3"/><path d="M65 113V36Q65 23 80 23H257Q275 23 285 38L334 48 365 85V113Z" fill="url(#vanBody)" stroke="#30343b" stroke-width="3"/><path d="M280 43L326 54 347 80H280Z" fill="#172330"/><path d="M67 89L277 75 360 99V112H67Z" fill="#ffcc00"/><text x="104" y="65" font-size="28" font-weight="900" font-style="italic" fill="#17191e">MV Entregas</text><circle cx="118" cy="114" r="23" fill="#111827" stroke="#737b86" stroke-width="5"/><circle cx="314" cy="114" r="23" fill="#111827" stroke="#737b86" stroke-width="5"/></svg>
-  <div><h2>Visão geral das entregas</h2><p>Indicadores atualizados com os lançamentos cadastrados • {{period_label}}</p></div>
+<div class="dashboard-head">
+  <div class="hero-copy"><h2>Dashboard</h2><h3>Visão geral das entregas</h3><p>Indicadores atualizados com os lançamentos cadastrados • {{period_label}}</p></div>
   <div class="period-switch" aria-label="Filtrar período">
     {% for key,label in [('dia','Hoje'),('semana','Semana'),('quinzena','Quinzena'),('mes','Mês')] %}
     <a href="/?periodo={{key}}" class="{{'selected' if periodo==key else ''}}">{{label}}</a>
