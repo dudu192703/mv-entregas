@@ -153,7 +153,7 @@
 </div>
 {% elif page=='dashboard' %}aria-current="page"{% endif %}><svg viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/></svg>Dashboard</a>
 <a href="/motoristas" class="{{'active' if page=='motoristas' else ''}}" {% if page=='motoristas' %}aria-current="page"{% endif %}><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M2 20v-2a6 6 0 0 1 12 0v2zM16 5a3 3 0 0 1 0 6m1 4a5 5 0 0 1 5 5"/></svg>Motoristas</a>
-<a href="/motoristas#lancar-entregas"><svg viewBox="0 0 24 24"><path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10M8 4l9 5"/></svg>Entregas</a>
+<a href="/rotas" class="{{'active' if page=='rotas' else ''}}"><svg viewBox="0 0 24 24"><path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10M8 4l9 5"/></svg>Rotas</a>
 <a href="/relatorios" class="{{'active' if page=='relatorios' else ''}}" {% if page=='relatorios' %}aria-current="page"{% endif %}><svg viewBox="0 0 24 24"><rect x="3" y="13" width="4" height="8" rx="1"/><rect x="10" y="8" width="4" height="13" rx="1"/><rect x="17" y="3" width="4" height="18" rx="1"/></svg>Relatórios</a>
 <a href="/historico" class="{{'active' if page=='historico' else ''}}"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></svg>Histórico</a>
 <a href="/mapa" class="{{'active' if page=='mapa' else ''}}"><svg viewBox="0 0 24 24"><path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15M15 6v15"/></svg>Mapa</a>
@@ -166,7 +166,7 @@
 <form method="post" action="/logout" class="mv-logout"><input type="hidden" name="token" value="{{csrf}}"><button type="submit"><svg viewBox="0 0 24 24"><path d="M10 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5M14 7l5 5-5 5M8 12h11"/></svg>Sair</button></form>
 </nav>
 <div class="mv-boxes" aria-hidden="true"><div class="mv-box mv-box-back"><span>↔</span></div><div class="mv-box mv-box-front"><span>↔</span></div></div>
-</aside><main><header><h1>{{ {'dashboard':'Dashboard','motoristas':'Motoristas','relatorios':'Relatórios','configuracoes':'Configurações','historico':'Histórico','buscar_pacote':'Buscar Pacote','mapa':'Mapa','arquivos':'Arquivos','clientes':'Clientes','score':'Score'}[page] }}</h1><form method="post" action="/logout"><input type="hidden" name="token" value="{{csrf}}"><button>Sair</button></form></header>
+</aside><main><header><h1>{{ {'dashboard':'Dashboard','motoristas':'Motoristas','relatorios':'Relatórios','configuracoes':'Configurações','historico':'Histórico','buscar_pacote':'Buscar Pacote','mapa':'Mapa','arquivos':'Arquivos','clientes':'Clientes','rotas':'Rotas','score':'Score'}[page] }}</h1><form method="post" action="/logout"><input type="hidden" name="token" value="{{csrf}}"><button>Sair</button></form></header>
 {% if page=='dashboard' %}
 <div class="dashboard-head">
   <div><h2>Visão geral das entregas</h2><p>Indicadores atualizados com os lançamentos cadastrados • {{period_label}}</p></div>
@@ -228,6 +228,14 @@
   </div>
 </div>
 
+{% elif page=='rotas' %}
+<section class="panel"><h2>Rotas do dia</h2>
+<form class="row" method="get" action="/rotas"><div><label>Data</label><input type="date" name="day" value="{{day}}" required></div><button>Consultar</button></form>
+{% if notice=='finalizada' %}<p>Rota finalizada. Confira os lançamentos no Dashboard.</p>{% endif %}
+<div class="tablewrap"><table><tr><th>Motorista / rota</th><th>Status</th><th>Levados</th><th>Entregues</th><th>Falhas</th><th>Pendentes</th><th>Ação</th></tr>
+{% for r in routes %}<tr><td>{{r.name}}<br><small>{{r.id}}</small></td><td><strong style="color:{{'#15803d' if r.closed else '#a16207'}}">{{r.status}}</strong></td><td>{{r.total}}</td><td>{{r.delivered}}</td><td>{{r.failed}}</td><td>{{r.pending}}</td><td>{% if not r.closed %}<form method="post" action="/rotas/finalizar" onsubmit="return confirm('Finalizar esta rota? Apenas os pacotes entregues serão contabilizados. Pendentes permanecem pendentes.')"><input type="hidden" name="token" value="{{csrf}}"><input type="hidden" name="day" value="{{day}}"><input type="hidden" name="route" value="{{r.id}}"><button>Finalizar rota</button></form>{% else %}Finalizada{% endif %}</td></tr>
+{% else %}<tr><td colspan="7">Nenhuma rota disponível. Importe o arquivo 2 da data selecionada.</td></tr>{% endfor %}</table></div>
+<p class="sub">A finalização é local no MV Entregas. Lançamentos manuais existentes não são substituídos. Se houver várias rotas do mesmo motorista, o lançamento automático ocorre após todas serem finalizadas.</p></section>
 {% elif page=='score' %}
 <style>
 .sc-tabs{display:flex;gap:10px;margin-bottom:16px}.sc-tabs a{padding:12px 20px;border-radius:8px;background:#eee;color:#222;text-decoration:none;font-weight:bold}.sc-tabs a.sel{background:#facc15}.sc-scroll{overflow-x:auto}.sc-bar{height:7px;background:#ddd;border-radius:8px;min-width:90px;margin-top:5px}.sc-bar i{display:block;height:100%;border-radius:8px}.sc-note{font-size:13px;color:#666}.sc-filter{display:flex;flex-wrap:wrap;gap:12px;align-items:end}.sc-filter label{display:block}
