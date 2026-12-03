@@ -158,13 +158,14 @@
 <a href="/historico" class="{{'active' if page=='historico' else ''}}"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></svg>Histórico</a>
 <a href="/mapa" class="{{'active' if page=='mapa' else ''}}"><svg viewBox="0 0 24 24"><path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15M15 6v15"/></svg>Mapa</a>
 <a href="/arquivos" class="{{'active' if page=='arquivos' else ''}}"><svg viewBox="0 0 24 24"><path d="M3 5h7l2 3h9v12H3z"/></svg>Arquivos</a>
+<a href="/clientes" class="{{'active' if page=='clientes' else ''}}" {% if page=='clientes' %}aria-current="page"{% endif %}><svg viewBox="0 0 24 24"><circle cx="12" cy="7" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2z"/></svg>Clientes</a>
 <a href="/buscar-pacote" class="{{'active' if page=='buscar_pacote' else ''}}" {% if page=='buscar_pacote' %}aria-current="page"{% endif %}><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>Buscar Pacote</a>
 <div class="mv-divider"></div>
 <a href="/configuracoes" class="{{'active' if page=='configuracoes' else ''}}"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M10 2h4l1 3 2 1 3-1 2 4-2 2v2l2 2-2 4-3-1-2 1-1 3h-4l-1-3-2-1-3 1-2-4 2-2v-2L2 9l2-4 3 1 2-1z"/></svg>Configurações</a>
 <form method="post" action="/logout" class="mv-logout"><input type="hidden" name="token" value="{{csrf}}"><button type="submit"><svg viewBox="0 0 24 24"><path d="M10 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5M14 7l5 5-5 5M8 12h11"/></svg>Sair</button></form>
 </nav>
 <div class="mv-boxes" aria-hidden="true"><div class="mv-box mv-box-back"><span>↔</span></div><div class="mv-box mv-box-front"><span>↔</span></div></div>
-</aside><main><header><h1>{{ {'dashboard':'Dashboard','motoristas':'Motoristas','relatorios':'Relatórios','configuracoes':'Configurações','historico':'Histórico','buscar_pacote':'Buscar Pacote','mapa':'Mapa','arquivos':'Arquivos'}[page] }}</h1><form method="post" action="/logout"><input type="hidden" name="token" value="{{csrf}}"><button>Sair</button></form></header>
+</aside><main><header><h1>{{ {'dashboard':'Dashboard','motoristas':'Motoristas','relatorios':'Relatórios','configuracoes':'Configurações','historico':'Histórico','buscar_pacote':'Buscar Pacote','mapa':'Mapa','arquivos':'Arquivos','clientes':'Clientes'}[page] }}</h1><form method="post" action="/logout"><input type="hidden" name="token" value="{{csrf}}"><button>Sair</button></form></header>
 {% if page=='dashboard' %}
 <div class="dashboard-head">
   <div><h2>Visão geral das entregas</h2><p>Indicadores atualizados com os lançamentos cadastrados • {{period_label}}</p></div>
@@ -225,6 +226,25 @@
     </section>
   </div>
 </div>
+{% elif page=='clientes' %}
+<section class="panel">
+<h2>Clientes cadastrados nas rotas</h2>
+<p>{{total_clientes}} nomes encontrados no histórico. {{clientes|length}} exibidos.</p>
+<form method="get" action="/clientes" class="row"><div><label>Buscar cliente ou endereço</label><input name="q" value="{{q}}" maxlength="200" placeholder="Nome, rua, bairro ou CEP"></div><button type="submit">Buscar</button><a href="/clientes">Limpar</a></form>
+<p>Endereços agrupados por nome registrado. Pessoas com o mesmo nome podem ser clientes diferentes; confirme antes de utilizar.</p>
+</section>
+{% for cliente in clientes %}
+<section class="panel">
+<h2>{{cliente.nome}}</h2>
+<p>{{cliente.enderecos|length}} endereço(s) registrado(s)</p>
+{% for e in cliente.enderecos %}
+<div style="border-top:1px solid #ddd;padding:12px 0;overflow-wrap:anywhere">
+<strong>Endereço {{loop.index}}</strong><p>{{e.endereco}}{% if e.bairro %} — {{e.bairro}}{% endif %}{% if e.cep %} — CEP {{e.cep}}{% endif %}</p>
+<small>{{'Entrega registrada' if e.entregue else 'Sem entrega confirmada no histórico'}}</small>
+</div>
+{% endfor %}
+</section>
+{% else %}<section class="panel">Nenhum cliente encontrado.</section>{% endfor %}
 {% elif page=='buscar_pacote' %}
 <section class="panel" style="max-width:850px">
   <h2>Buscar pacote</h2>
