@@ -337,16 +337,40 @@ def report_data(start,end,ids):
     with db() as c:
         drivers=c.execute("SELECT id,name FROM drivers ORDER BY name").fetchall()
         selected=[d for d in drivers if not ids or d["id"] in ids]
+        links={r["source_name"]:r["driver_id"] for r in c.execute("SELECT source_name,driver_id FROM ml_driver_links")}
+        names={}
+        for d in drivers:
+            names.setdefault(normalize_name(d["name"]),[]).append(d["id"])
+        stats={}
+        for rec in c.execute("SELECT day,payload FROM route_imports WHERE stage=2 AND day BETWEEN ? AND ?",(start,end)):
+            for p in json.loads(rec["payload"]):
+                key=normalize_name(str(p.get("motorista") or ""))
+                matches=names.get(key,[])
+                did=links.get(key, matches[0] if len(matches)==1 else None)
+                if did is None: continue
+                units=stats.setdefault((did,rec["day"]),{})
+                for sid,status in zip(p.get("ids") or [],p.get("statuses") or []):
+                    units.setdefault(str(sid),set()).add(status)
         result=[]
         for d in selected:
-            rows=c.execute("""SELECT x.day,x.n,x.v,COALESCE(m.failures,0) falhas,
-CASE WHEN m.status='finalizado' THEN 'Finalizado'
-WHEN m.status='em_progresso' THEN 'Em progresso' ELSE 'Manual' END status
-FROM (SELECT day,SUM(packages) n,SUM(packages*rate_cents) v
-FROM combined_deliveries WHERE driver_id=? AND day BETWEEN ? AND ? GROUP BY day) x
-LEFT JOIN ml_progress m ON m.driver_id=? AND m.day=x.day
-ORDER BY x.day""",(d["id"],start,end,d["id"])).fetchall()
-            result.append((d,rows))
+            rows={r["day"]:dict(r) for r in c.execute("""SELECT day,SUM(packages) n,SUM(packages*rate_cents) v
+FROM combined_deliveries WHERE driver_id=? AND day BETWEEN ? AND ? GROUP BY day""",(d["id"],start,end))}
+            progress={r["day"]:dict(r) for r in c.execute("SELECT * FROM ml_progress WHERE driver_id=? AND day BETWEEN ? AND ?",(d["id"],start,end))}
+            days=set(rows)|set(progress)|{day for did,day in stats if did==d["id"]}
+            for day in sorted(days):
+                r=rows.setdefault(day,{"day":day,"n":0,"v":0})
+                m=progress.get(day)
+                units=stats.get((d["id"],day))
+                r.update(entregues=r["n"],levados=None,falhas=None,pendentes=None,status="Manual")
+                if m:
+                    r.update(levados=m["total"],falhas=m["failures"],pendentes=max(0,m["total"]-m["processed"]),status="Finalizado" if m["status"]=="finalizado" else "Em progresso")
+                if units is not None:
+                    delivered=sum(v=={"delivered"} for v in units.values())
+                    failed=sum(v=={"failed"} for v in units.values())
+                    pending=sum(v=={"pending"} for v in units.values())
+                    r.update(levados=len(units),entregues=delivered,falhas=failed,pendentes=pending if delivered+failed+pending==len(units) else None)
+                    if not m: r["status"]="Importado"
+            result.append((d,[rows[day] for day in sorted(rows)]))
     return drivers,result
 
 @app.get("/relatorios",response_class=HTMLResponse)
@@ -369,14 +393,17 @@ def pdf(request:Request,start:str,end:str,motorista:list[int]|None=None):
     for i,(d,rows) in enumerate(result):
         if i:story.append(PageBreak())
         story.append(Paragraph(d["name"],styles["Heading2"]))
-        data=[["Data","Entregues","Falhas","Status","Valor (R$)"]]
-        n=v=failures=0
+        data=[["Data","Levados","Entregues","Falhas","Pendentes","Status","Valor (R$)"]]
+        n=v=0
+        def total(key):
+            return str(sum(r[key] for r in rows)) if all(r[key] is not None for r in rows) else "—"
+        def show(value): return str(value) if value is not None else "—"
         for r in rows:
-            n+=r["n"];v+=r["v"];failures+=r["falhas"]
-            data.append([r["day"],str(r["n"]),str(r["falhas"]),r["status"],f'{r["v"]/100:.2f}'])
-        data.append(["TOTAL",str(n),str(failures),"",f"{v/100:.2f}"])
+            n+=r["entregues"];v+=r["v"]
+            data.append([r["day"],show(r["levados"]),str(r["entregues"]),show(r["falhas"]),show(r["pendentes"]),r["status"],f'{r["v"]/100:.2f}'])
+        data.append(["TOTAL",total("levados"),str(n),total("falhas"),total("pendentes"),"",f"{v/100:.2f}"])
         grand_n+=n;grand_v+=v
-        t=Table(data,repeatRows=1)
+        t=Table(data,repeatRows=1,colWidths=[70,55,65,48,65,80,75])
         t.setStyle(TableStyle([("BACKGROUND",(0,0),(-1,0),colors.HexColor("#ffe600")),("GRID",(0,0),(-1,-1),.4,colors.grey),("PADDING",(0,0),(-1,-1),8)]))
         story.append(t)
     story.extend([Spacer(1,20),Paragraph(f"Total geral: {grand_n} pacotes - R$ {grand_v/100:.2f}",styles["Heading2"])])
