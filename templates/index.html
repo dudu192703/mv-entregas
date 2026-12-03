@@ -189,7 +189,7 @@
       {% if selected.n > 0 %}
       <div class="chart-wrap"><div class="chart-bars">
         {% for d in days %}
-        <div class="chart-col" title="{{d.label}}: {{d.n}} pacotes • R$ {{'%.2f'|format(d.v/100)}}">
+        <div class="chart-col" title="{{d.label}} — Total: {{d.n}} pacotes • R$ {{'%.2f'|format(d.v/100)|replace('.', ',')}}{% for m in d.drivers %}&#10;{{m.name}}: {{m.n}} pacotes • R$ {{'%.2f'|format(m.v/100)|replace('.', ',')}}{% endfor %}">
           <span class="value">{{d.n if d.n else ''}}</span>
           <div class="fill" style="height:{{(d.n / max_daily * 175)|round|int if max_daily else 0}}px"></div>
           <span class="tick">{{d.label}}</span>
