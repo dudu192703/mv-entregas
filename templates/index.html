@@ -227,24 +227,19 @@
   </div>
 </div>
 {% elif page=='clientes' %}
-<section class="panel">
-<h2>Clientes cadastrados nas rotas</h2>
-<p>{{total_clientes}} nomes encontrados no histórico. {{clientes|length}} exibidos.</p>
-<form method="get" action="/clientes" class="row"><div><label>Buscar cliente ou endereço</label><input name="q" value="{{q}}" maxlength="200" placeholder="Nome, rua, bairro ou CEP"></div><button type="submit">Buscar</button><a href="/clientes">Limpar</a></form>
-<p>Endereços agrupados por nome registrado. Pessoas com o mesmo nome podem ser clientes diferentes; confirme antes de utilizar.</p>
-</section>
+<style>
+.cl-top{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:16px}.cl-top p{margin:0;color:#626773}.cl-total{background:#ffda16;border-radius:12px;padding:10px 20px;text-align:center;white-space:nowrap}.cl-total b{display:block;font-size:26px}.cl-search{display:flex;gap:10px;margin-bottom:16px;flex-wrap:wrap}.cl-search input{flex:1;min-width:180px}.cl-search select{width:auto}.cl-table{border-collapse:separate;border-spacing:0 5px;min-width:690px;font-size:14px}.cl-table th{background:#17191e;color:white;padding:12px}.cl-table th:first-child,.cl-table td:first-child{border-radius:10px 0 0 10px}.cl-table th:last-child,.cl-table td:last-child{border-radius:0 10px 10px 0}.cl-table td{background:white;padding:10px 12px;vertical-align:top;border:0}.cl-name{display:flex;align-items:center;gap:9px;font-weight:700;min-width:150px}.cl-avatar{background:#ffda16;border-radius:50%;width:30px;height:30px;display:grid;place-items:center;flex-shrink:0}.cl-avatar svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8}.cl-table summary{cursor:pointer;display:inline-flex;gap:7px;align-items:center;background:#edf0f3;border-radius:8px;padding:8px 10px;font-weight:600;list-style:none}.cl-table summary::-webkit-details-marker{display:none}.cl-table details[open]>summary .cl-arrow{transform:rotate(180deg)}.cl-address{font-size:13px;max-width:300px;padding:8px 0;border-bottom:1px solid #eee;overflow-wrap:anywhere}.cl-phone{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.cl-phone details summary{background:#ffda16}.cl-phone form{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.cl-phone input{width:160px}.cl-phone button{padding:8px 10px}.cl-count{font-size:19px;font-weight:800;white-space:nowrap}.cl-note{font-size:12px;color:#666;margin-top:12px}@media(max-width:700px){.cl-top{align-items:flex-start}.cl-total{padding:8px 12px}.cl-table{min-width:650px}}
+</style>
+<div class="cl-top"><p>Clientes e endereços cadastrados nas entregas</p><div class="cl-total">Total de Clientes<b>{{total_clientes}}</b></div></div>
+<form method="get" action="/clientes" class="cl-search"><input name="q" value="{{q}}" maxlength="200" placeholder="Buscar por nome, telefone ou endereço..." aria-label="Buscar clientes"><select name="filtro" aria-label="Filtrar clientes"><option value="">Todos os clientes</option><option value="com" {% if filtro=='com' %}selected{% endif %}>Com telefone</option><option value="sem" {% if filtro=='sem' %}selected{% endif %}>Sem telefone</option></select><button type="submit">Buscar</button></form>
+<div class="tablewrap"><table class="cl-table"><thead><tr><th>Cliente</th><th>Endereços</th><th>Telefone</th><th>Pacotes entregues</th></tr></thead><tbody>
 {% for cliente in clientes %}
-<section class="panel">
-<h2>{{cliente.nome}}</h2>
-<p>{{cliente.enderecos|length}} endereço(s) registrado(s)</p><p><strong style="color:#15803d">{{cliente.total_entregues}} pacote(s) entregue(s)</strong></p>
-{% for e in cliente.enderecos %}
-<div style="border-top:1px solid #ddd;padding:12px 0;overflow-wrap:anywhere">
-<strong>Endereço {{loop.index}}</strong><p>{{e.endereco}}{% if e.bairro %} — {{e.bairro}}{% endif %}{% if e.cep %} — CEP {{e.cep}}{% endif %}</p>
-<small><strong>{{e.total_entregues}} pacote(s) entregue(s) neste endereço</strong></small>
-</div>
-{% endfor %}
-</section>
-{% else %}<section class="panel">Nenhum cliente encontrado.</section>{% endfor %}
+<tr><td><div class="cl-name"><span class="cl-avatar"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/></svg></span>{{cliente.nome}}</div></td>
+<td><details><summary>📍 {{cliente.enderecos|length}} endereço(s) <span class="cl-arrow">⌄</span></summary>{% for e in cliente.enderecos %}<div class="cl-address"><strong>Endereço {{loop.index}}</strong><br>{{e.endereco}}{% if e.bairro %} — {{e.bairro}}{% endif %}{% if e.cep %} — CEP {{e.cep}}{% endif %}<br><small>{{e.total_entregues}} pacote(s) entregue(s)</small></div>{% endfor %}</details></td>
+<td><div class="cl-phone"><span>{{cliente.telefone or 'Não cadastrado'}}</span><details><summary>{{'Editar' if cliente.telefone else 'Cadastrar'}}</summary><form method="post" action="/clientes/telefone"><input type="hidden" name="token" value="{{csrf}}"><input type="hidden" name="nome" value="{{cliente.chave}}"><input type="tel" name="phone" maxlength="25" value="{{cliente.telefone}}" placeholder="Telefone" aria-label="Telefone"><label><input type="checkbox" required style="width:auto"> Confirmei a identidade e autorização do contato</label><button type="submit">Salvar</button></form></details></div></td>
+<td><span class="cl-count">📦 {{cliente.total_entregues}}</span></td></tr>
+{% else %}<tr><td colspan="4">Nenhum cliente encontrado.</td></tr>{% endfor %}
+</tbody></table></div><p class="cl-note">{{clientes|length}} nomes exibidos. Agrupamento por nome registrado; confirme possíveis homônimos antes de usar os contatos.</p>
 {% elif page=='buscar_pacote' %}
 <section class="panel" style="max-width:850px">
   <h2>Buscar pacote</h2>
