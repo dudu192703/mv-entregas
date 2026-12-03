@@ -519,7 +519,7 @@ def post_finalized_routes(c, raw, day):
         posted+=1
     return posted,warnings
 
-@app.post("/api/rotas/{day}/{stage}")
+@app.post("/api/rotas/{day}/{stage:int}")
 async def save_route_import(request: Request, day: date, stage: int):
     auth(request)
     csrf(request,request.headers.get("X-CSRF-Token"))
