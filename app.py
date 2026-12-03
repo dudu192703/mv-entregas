@@ -538,7 +538,7 @@ async def save_route_import(request: Request, day: date, stage: int):
         if stage==2 and not c.execute("SELECT 1 FROM route_imports WHERE day=? AND stage=1",(str(day),)).fetchone():
             raise HTTPException(409,"Importe primeiro a distribuição.")
         c.execute("INSERT INTO route_imports VALUES(?,?,?) ON CONFLICT(day,stage) DO UPDATE SET payload=excluded.payload",(str(day),stage,json.dumps(rows,ensure_ascii=False)))
-        posted,warnings=post_finalized_routes(c,parsed,str(day)) if stage==2 else (0,[])
+        posted,warnings=post_finalized_routes(c,normalized_financial_routes(apply_route_status(c,str(day),rows)),str(day)) if stage==2 else (0,[])
     return {"ok":True,"lancamentos":posted,"avisos":warnings}
 
 
@@ -559,7 +559,10 @@ def apply_route_status(c, day, rows):
     ensure_route_status(c)
     edits={(r["route"],r["shipment"]):r["status"] for r in c.execute(
         "SELECT route,shipment,status FROM route_status_edits WHERE day=? ORDER BY id",(day,))}
+    ensure_route_closures(c)
+    closed={r["route"] for r in c.execute("SELECT route FROM route_closures WHERE day=?",(day,))}
     for p in rows:
+        if str(p["rota"]) in closed: p["status_rota"]="close"
         p["statuses"]=[edits.get((str(p["rota"]),str(sid)),status)
                        for sid,status in zip(p.get("ids") or [],p.get("statuses") or [])]
     return rows
@@ -580,6 +583,58 @@ def edit_route_status(request: Request, day: date, edit: RouteStatusEdit):
         c.execute("INSERT INTO route_status_edits(day,route,shipment,status,original) VALUES(?,?,?,?,?)",
                   (str(day),edit.route,edit.shipment,edit.status,matches[0]))
     return {"ok":True}
+
+
+def ensure_route_closures(c):
+    c.execute("""CREATE TABLE IF NOT EXISTS route_closures (
+      day TEXT NOT NULL, route TEXT NOT NULL, closed_at TEXT DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY(day,route))""")
+
+def route_rows(c, day):
+    rec=c.execute("SELECT payload FROM route_imports WHERE day=? AND stage=2",(day,)).fetchone()
+    return apply_route_status(c,day,json.loads(rec["payload"])) if rec else []
+
+def normalized_financial_routes(rows):
+    groups={}
+    for p in rows:
+        rid=str(p["rota"])
+        r=groups.setdefault(rid,dict(id=rid,driver=p.get("motorista",""),status=p.get("status_rota",""),stops=[]))
+        r["stops"].append({"transportUnits":[{"id":sid,"status":status} for sid,status in zip(p.get("ids",[]),p.get("statuses",[]))]})
+    return list(groups.values())
+
+@app.get("/rotas", response_class=HTMLResponse)
+def routes_page(request: Request, day: str="", notice: str=""):
+    auth(request)
+    day=str(date.fromisoformat(day or route_today()))
+    with db() as c:
+        rows=route_rows(c,day)
+        routes=normalized_financial_routes(rows)
+    result=[]
+    for r in routes:
+        units={}
+        for p in r["stops"]:
+            for u in p["transportUnits"]: units.setdefault(str(u["id"]),set()).add(u["status"])
+        closed=str(r["status"]).lower() in ("close","finished","finalized","completed","finalizado")
+        result.append(dict(id=r["id"],name=r["driver"],closed=closed,status="Finalizada" if closed else "Em andamento" if str(r["status"]).lower() in ("active","in_progress","started","em_progresso") else "Pendente",total=len(units),delivered=sum(v=={"delivered"} for v in units.values()),failed=sum(v=={"failed"} for v in units.values()),pending=sum(v=={"pending"} for v in units.values())))
+    return render(request,"rotas",day=day,routes=result,notice=notice)
+
+@app.post("/rotas/finalizar")
+def finalize_route(request: Request, day: date=Form(...), route: str=Form(...), token: str=Form(...)):
+    auth(request)
+    csrf(request,token)
+    day=str(day)
+    with db() as c:
+        c.execute("BEGIN IMMEDIATE")
+        rows=route_rows(c,day)
+        selected=[p for p in rows if str(p["rota"])==route]
+        if not selected: raise HTTPException(404,"Rota não encontrada")
+        ensure_route_closures(c)
+        c.execute("INSERT OR IGNORE INTO route_closures(day,route) VALUES(?,?)",(day,route))
+        for p in selected: p["status_rota"]="close"
+        posted,warnings=post_finalized_routes(c,normalized_financial_routes(rows),day)
+        if warnings: raise HTTPException(409,"; ".join(warnings))
+        c.execute("INSERT INTO audit(action,details) VALUES(?,?)",("finalizar_rota",day+" "+route))
+    return RedirectResponse("/rotas?day="+day+"&notice=finalizada",303)
 
 @app.get("/score", response_class=HTMLResponse)
 def score(request: Request, start: str = "", end: str = "", aba: str = "motoristas", q: str = ""):
