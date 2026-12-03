@@ -506,6 +506,33 @@ async def save_route_import(request: Request, day: date, stage: int):
         posted,warnings=post_finalized_routes(c,parsed,str(day)) if stage==2 else (0,[])
     return {"ok":True,"lancamentos":posted,"avisos":warnings}
 
+@app.get("/clientes", response_class=HTMLResponse)
+def clientes(request: Request, q: str = ""):
+    auth(request)
+    def chave(value):
+        return " ".join(unicodedata.normalize("NFC", str(value or "")).casefold().split())
+    grupos = {}
+    with db() as c:
+        for registro in c.execute("SELECT day,payload FROM route_imports WHERE stage=2 ORDER BY day DESC"):
+            for p in json.loads(registro["payload"]):
+                nome = str(p.get("cliente") or "").strip()
+                endereco = str(p.get("endereco") or "").strip()
+                if not nome or not endereco:
+                    continue
+                grupo = grupos.setdefault(chave(nome), {"nome": nome, "enderecos": {}})
+                k = (chave(endereco), chave(p.get("bairro")), chave(p.get("cep")))
+                item = grupo["enderecos"].setdefault(k, {"endereco": endereco, "bairro": p.get("bairro"), "cep": p.get("cep"), "entregue": False})
+                item["entregue"] = item["entregue"] or "delivered" in (p.get("statuses") or [])
+    lista = []
+    busca = chave(q[:200])
+    for grupo in grupos.values():
+        enderecos = sorted(grupo["enderecos"].values(), key=lambda e: chave(e["endereco"]))
+        if busca and busca not in chave(grupo["nome"]) and not any(busca in chave(" ".join(str(e.get(k) or "") for k in ("endereco","bairro","cep"))) for e in enderecos):
+            continue
+        lista.append({"nome": grupo["nome"], "enderecos": enderecos})
+    lista.sort(key=lambda g: chave(g["nome"]))
+    return render(request, "clientes", clientes=lista, q=q[:200], total_clientes=len(grupos))
+
 @app.get("/api/rotas/{day}")
 def read_route_import(request: Request, day: date):
     auth(request)
