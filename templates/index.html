@@ -444,6 +444,32 @@ const heading=document.createElement('strong');heading.textContent='Ponto comerc
 for(const i of [idx,...days.map((_,i)=>i).filter(i=>i!==idx)]){const line=document.createElement('div');line.textContent=names[i]+': '+hours(i);if(i===idx)line.style.fontWeight='bold';popup.appendChild(line);}
 marker=L.marker([lat,lon],{icon:L.divIcon({html:label,className:'',iconSize:[34,34],iconAnchor:[17,17]})}).bindPopup(popup).bindTooltip(tip,{direction:'top',offset:[0,-24]}).addTo(layer);
 }else{marker=L.marker([lat,lon],{icon:L.divIcon({html:label,className:'',iconSize:[34,34],iconAnchor:[17,17]})}).bindPopup(popup).addTo(layer);}
+
+if(p.statuses&&p.statuses.length&&p.ids.length===p.statuses.length){
+const day=el('route-day').value;
+const details=document.createElement('details'),summary=document.createElement('summary');
+summary.textContent='Alterar status';summary.style.cssText='cursor:pointer;font-weight:bold;margin-top:10px;color:#222;background:#facc15;padding:8px;border-radius:6px';
+details.appendChild(summary);
+p.ids.forEach((sid,i)=>{
+const line=document.createElement('div');line.style.cssText='margin:8px 0;display:grid;gap:5px';
+const title=document.createElement('span');title.textContent='Pacote '+sid;
+const select=document.createElement('select');
+for(const [v,t] of [['pending','Pendente'],['delivered','Entregue'],['failed','Falha']])select.add(new Option(t,v));
+select.value=p.statuses[i];
+const save=document.createElement('button');save.type='button';save.textContent='Salvar alteração';
+const msg=document.createElement('small');msg.setAttribute('role','status');
+save.onclick=async()=>{
+if(el('route-day').value!==day){msg.textContent='Data alterada. Abra a parada novamente.';return;}
+save.disabled=true;
+try{
+const r=await fetch('/api/rotas/'+day+'/status',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({route:String(p.rota),shipment:String(sid),status:select.value,token:{{csrf|tojson}}})});
+if(!r.ok){const e=await r.json().catch(()=>({}));throw Error(typeof e.detail==='string'?e.detail:'Não foi possível salvar');}
+if(el('route-day').value===day){await load();status.textContent+=' · Status salvo';}
+}catch(e){msg.textContent=e.message;}finally{save.disabled=false;}
+};
+line.append(title,select,save,msg);details.appendChild(line);
+});popup.appendChild(details);
+}
 bounds.push([lat,lon]);
 }
 if(fit&&bounds.length)map.fitBounds(bounds,{padding:[30,30],maxZoom:17});
