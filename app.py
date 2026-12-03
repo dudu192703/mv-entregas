@@ -507,12 +507,14 @@ async def save_route_import(request: Request, day: date, stage: int):
     return {"ok":True,"lancamentos":posted,"avisos":warnings}
 
 @app.get("/clientes", response_class=HTMLResponse)
-def clientes(request: Request, q: str = ""):
+def clientes(request: Request, q: str = "", filtro: str = ""):
     auth(request)
     def chave(value):
         return " ".join(unicodedata.normalize("NFC", str(value or "")).casefold().split())
     grupos = {}
     with db() as c:
+        c.execute("CREATE TABLE IF NOT EXISTS customer_phones (name_key TEXT PRIMARY KEY, phone TEXT NOT NULL)")
+        telefones = dict(c.execute("SELECT name_key,phone FROM customer_phones").fetchall())
         for registro in c.execute("SELECT day,payload FROM route_imports WHERE stage=2 ORDER BY day DESC"):
             for p in json.loads(registro["payload"]):
                 nome = str(p.get("cliente") or "").strip()
@@ -529,14 +531,36 @@ def clientes(request: Request, q: str = ""):
     busca = chave(q[:200])
     for grupo in grupos.values():
         enderecos = sorted(grupo["enderecos"].values(), key=lambda e: chave(e["endereco"]))
-        if busca and busca not in chave(grupo["nome"]) and not any(busca in chave(" ".join(str(e.get(k) or "") for k in ("endereco","bairro","cep"))) for e in enderecos):
+        telefone = telefones.get(chave(grupo["nome"]), "")
+        if filtro == "com" and not telefone or filtro == "sem" and telefone:
+            continue
+        if busca and busca not in chave(telefone) and busca not in chave(grupo["nome"]) and not any(busca in chave(" ".join(str(e.get(k) or "") for k in ("endereco","bairro","cep"))) for e in enderecos):
             continue
         total = len(set().union(*(e["ids_entregues"] for e in enderecos)))
         for e in enderecos:
             e["total_entregues"] = len(e.pop("ids_entregues"))
-        lista.append({"nome": grupo["nome"], "enderecos": enderecos, "total_entregues": total})
+        lista.append({"nome": grupo["nome"], "enderecos": enderecos, "total_entregues": total, "telefone": telefone, "chave": chave(grupo["nome"])})
     lista.sort(key=lambda g: chave(g["nome"]))
-    return render(request, "clientes", clientes=lista, q=q[:200], total_clientes=len(grupos))
+    return render(request, "clientes", clientes=lista, q=q[:200], total_clientes=len(grupos), filtro=filtro)
+
+@app.post("/clientes/telefone")
+def cliente_telefone(request: Request, nome: str = Form(...), phone: str = Form(""), token: str = Form(...)):
+    auth(request)
+    csrf(request, token)
+    key = " ".join(unicodedata.normalize("NFC", nome).casefold().split())
+    digits = re.sub(r"\D", "", phone)
+    if not key or len(key)>250 or (phone.strip() and not (10<=len(digits)<=15 and re.fullmatch(r"[+\d ()-]+", phone.strip()))):
+        raise HTTPException(400, "Nome ou telefone inválido.")
+    with db() as c:
+        exists = any(" ".join(unicodedata.normalize("NFC", str(p.get("cliente") or "")).casefold().split()) == key for r in c.execute("SELECT payload FROM route_imports WHERE stage=2") for p in json.loads(r["payload"]))
+        if not exists:
+            raise HTTPException(404, "Cliente não encontrado.")
+        c.execute("CREATE TABLE IF NOT EXISTS customer_phones (name_key TEXT PRIMARY KEY, phone TEXT NOT NULL)")
+        if digits:
+            c.execute("INSERT INTO customer_phones VALUES (?,?) ON CONFLICT(name_key) DO UPDATE SET phone=excluded.phone", (key,phone.strip()))
+        else:
+            c.execute("DELETE FROM customer_phones WHERE name_key=?", (key,))
+    return RedirectResponse("/clientes", status_code=303)
 
 @app.get("/api/rotas/{day}")
 def read_route_import(request: Request, day: date):
