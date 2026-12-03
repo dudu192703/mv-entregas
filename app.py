@@ -468,7 +468,7 @@ def normalize_routes(data, stage, day):
             else:
                 addr=p["address"]; geo=addr.get("geolocation") or {}
                 units={str(u["id"]):str(u.get("status","pending")) for u in p["transportUnits"]}
-                row=dict(numero=p["sequence"],latitude=geo.get("latitude"),longitude=geo.get("longitude"),endereco=addr.get("address_line"),quantidade=len(units),ids=list(units),statuses=list(units.values()),rota=rid,motorista=str(r.get("driver","")),cliente=(addr.get("contact") or {}).get("name"),referencia=addr.get("comment"),bairro=addr.get("neighborhood"),cep=addr.get("zip_code"),tipo_entrega=addr.get("delivery_preference"),tipos_local=(addr.get("location") or {}).get("types",[]),nome_local=(addr.get("location") or {}).get("name"),horarios=addr.get("location_hours") or {})
+                row=dict(numero=p["sequence"],latitude=geo.get("latitude"),longitude=geo.get("longitude"),endereco=addr.get("address_line"),quantidade=len(units),ids=list(units),statuses=list(units.values()),rota=rid,motorista=str(r.get("driver","")),cliente=(addr.get("contact") or {}).get("name"),referencia=addr.get("comment"),bairro=addr.get("neighborhood"),cep=addr.get("zip_code"),tipo_entrega=addr.get("delivery_preference"),tipos_local=(addr.get("location") or {}).get("types",[]),nome_local=(addr.get("location") or {}).get("name"),horarios=addr.get("location_hours") or {},status_rota=str(r.get("status","")))
             out.append(row)
             if len(out)>10000: raise ValueError("Limite de 10 mil registros.")
     if not out: raise ValueError("Arquivo sem paradas.")
@@ -532,6 +532,54 @@ async def save_route_import(request: Request, day: date, stage: int):
         c.execute("INSERT INTO route_imports VALUES(?,?,?) ON CONFLICT(day,stage) DO UPDATE SET payload=excluded.payload",(str(day),stage,json.dumps(rows,ensure_ascii=False)))
         posted,warnings=post_finalized_routes(c,parsed,str(day)) if stage==2 else (0,[])
     return {"ok":True,"lancamentos":posted,"avisos":warnings}
+
+
+@app.get("/score", response_class=HTMLResponse)
+def score(request: Request, start: str = "", end: str = "", aba: str = "motoristas", q: str = ""):
+    auth(request)
+    today=date.fromisoformat(route_today())
+    start=start or str(today.replace(day=1))
+    end=end or str(today)
+    try:
+        if date.fromisoformat(start)>date.fromisoformat(end): raise ValueError()
+    except ValueError:
+        raise HTTPException(400,"Período inválido")
+    aba="clientes" if aba=="clientes" else "motoristas"
+    def key(v):
+        return " ".join(unicodedata.normalize("NFC",str(v or "")).casefold().split())
+    groups={}
+    units={}
+    with db() as c:
+        for rec in c.execute("SELECT day,payload FROM route_imports WHERE stage=2 AND day BETWEEN ? AND ?",(start,end)):
+            for p in json.loads(rec["payload"]):
+                name=str(p.get("cliente" if aba=="clientes" else "motorista") or "").strip()
+                addr=str(p.get("endereco") or "").strip() if aba=="clientes" else ""
+                if not name or (aba=="clientes" and not addr): continue
+                k=(key(name),key(addr),key(p.get("cep")) if aba=="clientes" else "")
+                if aba=="motoristas" and str(p.get("status_rota","")).lower() not in ("close","finished","finalized","completed","finalizado"): continue
+                g=groups.setdefault(k,dict(nome=name,endereco=addr,entregues=0,falhas=0,pendentes=0,incertos=0))
+                for sid,status in zip(p.get("ids") or [],p.get("statuses") or []):
+                    if sid:
+                        units.setdefault((rec["day"],str(sid)),set()).add((k,status))
+    for values in units.values():
+        if len(values)!=1:
+            for k in {k for k,status in values}: groups[k]["incertos"]+=1
+            continue
+        k,status=next(iter(values))
+        g=groups[k]
+        field={"delivered":"entregues","failed":"falhas","pending":"pendentes"}.get(status,"incertos")
+        g[field]+=1
+    rows=[]
+    for g in groups.values():
+        n=g["entregues"]+g["falhas"]
+        g["total"]=n+g["pendentes"]
+        denom=g["total"] if aba=="motoristas" else n
+        g["score"]=round(100*g["entregues"]/denom,1) if denom else None
+        v=g["score"]
+        g["classe"]="Histórico insuficiente" if n<5 else "Excelente" if v>=95 else "Bom" if v>=85 else "Regular" if v>=60 else "Atenção"
+        if key(q) in key(g["nome"]+" "+g["endereco"]): rows.append(g)
+    rows.sort(key=lambda g:(g["score"] is None,-(g["score"] or 0),-g["total"],g["nome"]))
+    return render(request,"score",rows=rows,start=start,end=end,aba=aba,q=q[:200])
 
 @app.get("/clientes", response_class=HTMLResponse)
 def clientes(request: Request, q: str = "", filtro: str = ""):
