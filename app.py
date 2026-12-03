@@ -220,6 +220,14 @@ def home(request: Request, periodo: str = "quinzena"):
             "FROM combined_deliveries WHERE day BETWEEN ? AND ? GROUP BY day ORDER BY day",
             (str(start), str(end))
         ).fetchall()}
+        daily_drivers = {}
+        for row in c.execute(
+            "SELECT e.day,d.name,SUM(e.packages) n,SUM(e.packages*e.rate_cents) v "
+            "FROM combined_deliveries e JOIN drivers d ON d.id=e.driver_id "
+            "WHERE e.day BETWEEN ? AND ? GROUP BY e.day,d.id ORDER BY e.day,n DESC,d.name",
+            (str(start),str(end))
+        ):
+            daily_drivers.setdefault(row["day"],[]).append(dict(row))
         active_drivers = c.execute(
             "SELECT COUNT(DISTINCT driver_id) n FROM combined_deliveries WHERE day BETWEEN ? AND ?",
             (str(start), str(end))
@@ -228,7 +236,7 @@ def home(request: Request, periodo: str = "quinzena"):
     current = start
     while current <= end:
         record = daily.get(str(current), {"n": 0, "v": 0})
-        days.append({"label": current.strftime("%d/%m"), "n": record["n"], "v": record["v"]})
+        days.append({"label": current.strftime("%d/%m"), "n": record["n"], "v": record["v"], "drivers": daily_drivers.get(str(current), [])})
         current += timedelta(days=1)
     selected = stats[periodo]
     max_daily = max((row["n"] for row in days), default=0)
