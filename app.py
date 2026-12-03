@@ -523,13 +523,18 @@ def clientes(request: Request, q: str = ""):
                 k = (chave(endereco), chave(p.get("bairro")), chave(p.get("cep")))
                 item = grupo["enderecos"].setdefault(k, {"endereco": endereco, "bairro": p.get("bairro"), "cep": p.get("cep"), "entregue": False})
                 item["entregue"] = item["entregue"] or "delivered" in (p.get("statuses") or [])
+                ids = item.setdefault("ids_entregues", set())
+                ids.update(str(sid) for sid, status in zip(p.get("ids") or [], p.get("statuses") or []) if sid and status == "delivered")
     lista = []
     busca = chave(q[:200])
     for grupo in grupos.values():
         enderecos = sorted(grupo["enderecos"].values(), key=lambda e: chave(e["endereco"]))
         if busca and busca not in chave(grupo["nome"]) and not any(busca in chave(" ".join(str(e.get(k) or "") for k in ("endereco","bairro","cep"))) for e in enderecos):
             continue
-        lista.append({"nome": grupo["nome"], "enderecos": enderecos})
+        total = len(set().union(*(e["ids_entregues"] for e in enderecos)))
+        for e in enderecos:
+            e["total_entregues"] = len(e.pop("ids_entregues"))
+        lista.append({"nome": grupo["nome"], "enderecos": enderecos, "total_entregues": total})
     lista.sort(key=lambda g: chave(g["nome"]))
     return render(request, "clientes", clientes=lista, q=q[:200], total_clientes=len(grupos))
 
