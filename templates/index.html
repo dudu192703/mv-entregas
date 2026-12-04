@@ -187,10 +187,10 @@
 <a href="/relatorios" class="{{'active' if page=='relatorios' else ''}}" {% if page=='relatorios' %}aria-current="page"{% endif %}><svg viewBox="0 0 24 24"><rect x="3" y="13" width="4" height="8" rx="1"/><rect x="10" y="8" width="4" height="13" rx="1"/><rect x="17" y="3" width="4" height="18" rx="1"/></svg>Relatórios</a>
 <a href="/historico" class="{{'active' if page=='historico' else ''}}"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></svg>Histórico</a>
 <a href="/configuracoes" class="{{'active' if page=='configuracoes' else ''}}"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M10 2h4l1 3 2 1 3-1 2 4-2 2v2l2 2-2 4-3-1-2 1-1 3h-4l-1-3-2-1-3 1-2-4 2-2v-2L2 9l2-4 3 1 2-1z"/></svg>Configurações</a>
-<div class="mv-divider"></div><span class="mv-disabled" aria-disabled="true" title="Em breve"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 4 16 4 16 0V5M4 12c0 4 16 4 16 0"/></svg>Backup</span>
+<div class="mv-divider"></div><a href="/backup" class="{{'active' if page=='backup' else ''}}"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 4 16 4 16 0V5M4 12c0 4 16 4 16 0"/></svg>Backup</a>
 <form method="post" action="/logout" class="mv-logout"><input type="hidden" name="token" value="{{csrf}}"><button type="submit"><svg viewBox="0 0 24 24"><path d="M10 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5M14 7l5 5-5 5M8 12h11"/></svg>Sair</button></form></nav>
 <div class="mv-brand-footer">MV Entregas</div>
-</aside><main class="{{'dashboard-main' if page=='dashboard' else ''}}"><header><h1>{{ {'dashboard':'Dashboard','motoristas':'Motoristas','relatorios':'Relatórios','configuracoes':'Configurações','historico':'Histórico','buscar_pacote':'Buscar Pacote','mapa':'Mapa','arquivos':'Arquivos','clientes':'Clientes','rotas':'Rotas','score':'Score'}[page] }}</h1><form method="post" action="/logout"><input type="hidden" name="token" value="{{csrf}}"><button>Sair</button></form></header>
+</aside><main class="{{'dashboard-main' if page=='dashboard' else ''}}"><header><h1>{{ {'dashboard':'Dashboard','motoristas':'Motoristas','relatorios':'Relatórios','configuracoes':'Configurações','historico':'Histórico','buscar_pacote':'Buscar Pacote','mapa':'Mapa','arquivos':'Arquivos','clientes':'Clientes','rotas':'Rotas','score':'Score','backup':'Backup'}[page] }}</h1><form method="post" action="/logout"><input type="hidden" name="token" value="{{csrf}}"><button>Sair</button></form></header>
 {% if page=='dashboard' %}
 <div class="dashboard-head">
   <div class="hero-copy"><h2>Dashboard</h2><h3>Visão geral das entregas</h3><p>Indicadores atualizados com os lançamentos cadastrados • {{period_label}}</p></div>
@@ -360,18 +360,20 @@
 </section>
 {% endfor %}
 {% elif page=='configuracoes' %}
+<section class="panel"><h2>Configurações</h2><p>Para baixar ou restaurar os dados, acesse a central de Backup.</p><a class="btn" href="/backup">Abrir Backup</a></section>
+{% elif page=='backup' %}
 <div class="settings-grid">
-<section class="panel"><h2>Baixar dados</h2>
-<p>Baixe um ZIP com todos os motoristas, entregas e registros. O arquivo contém dados pessoais: guarde em local seguro.</p>
+<section class="panel"><h2>Backup completo</h2>
+<p>Baixe uma cópia integral do banco de dados: motoristas, fotos, clientes, rotas, pacotes, entregas, valores e histórico. O arquivo contém dados pessoais: guarde em local seguro.</p>
 {% if mensagem %}<p role="status">{{mensagem}}</p>{% endif %}
-<form method="post" action="/configuracoes/baixar"><input type="hidden" name="token" value="{{csrf}}"><button type="submit">Baixar dados (ZIP)</button></form>
+<form method="post" action="/configuracoes/baixar"><input type="hidden" name="token" value="{{csrf}}"><button type="submit">Baixar backup completo (ZIP)</button></form>
 </section>
-<section class="panel"><h2>Restaurar dados</h2>
+<section class="panel"><h2>Restaurar backup</h2>
 <p><strong>Atenção:</strong> esta operação substitui todos os dados existentes; não combina registros. Baixe primeiro uma cópia do servidor.</p>
 <form method="post" action="/configuracoes/restaurar" enctype="multipart/form-data" onsubmit="return confirm('Substituir todos os dados atuais pelo backup?')">
 <input type="hidden" name="token" value="{{csrf}}">
 <label>Selecione o ZIP<input type="file" name="arquivo" accept=".zip,application/zip" required></label>
-<button type="submit">Restaurar dados</button></form></section>
+<button type="submit">Restaurar backup</button></form></section>
 </div>
 {% elif page=='motoristas' %}<section class="panel"><style>
 #new-driver{align-items:start}
