@@ -201,6 +201,21 @@ def home(request: Request, periodo: str = "quinzena"):
     today = date.today()
     start, end = period_bounds(today, periodo)
     with db() as c:
+        operational_days = {}
+        for rec in c.execute("SELECT day,payload FROM route_imports WHERE stage=2 AND day BETWEEN ? AND ?",(str(min(start,today-timedelta(days=6))),str(end))).fetchall():
+            units={}
+            for p in apply_route_status(c,rec["day"],json.loads(rec["payload"])):
+                for sid,status in zip(p.get("ids") or [],p.get("statuses") or []):
+                    if sid: units.setdefault(str(sid),set()).add(status)
+            operational_days[rec["day"]]=dict(total=len(units),delivered=sum(v=={"delivered"} for v in units.values()),failed=sum(v=={"failed"} for v in units.values()),pending=sum(v=={"pending"} for v in units.values()))
+        operational={k:sum(v[k] for day,v in operational_days.items() if str(start)<=day<=str(end)) for k in ("total","delivered","failed","pending")}
+        operational["days"]=sum(str(start)<=day<=str(end) for day in operational_days)
+        operational["rate"]=round(100*operational["delivered"]/operational["total"],2) if operational["total"] else None
+        performance=[]
+        for offset in range(6,-1,-1):
+            day=today-timedelta(days=offset)
+            v=operational_days.get(str(day))
+            performance.append(dict(label=day.strftime("%d/%m"),rate=round(100*v["delivered"]/v["total"],2) if v and v["total"] else None))
         stats = {}
         for key in ("dia", "semana", "quinzena", "mes"):
             first, last = period_bounds(today, key)
@@ -244,7 +259,7 @@ def home(request: Request, periodo: str = "quinzena"):
     max_driver = max((row["n"] for row in ranking), default=0)
     return render(
         request, "dashboard", stats=stats, ranking=ranking, days=days,
-        periodo=periodo, selected=selected, active_drivers=active_drivers,
+        periodo=periodo, selected=selected, active_drivers=active_drivers, operational=operational, performance=performance,
         max_daily=max_daily, max_driver=max_driver,
         period_label=f"{start.strftime('%d/%m/%Y')} a {end.strftime('%d/%m/%Y')}"
     )
