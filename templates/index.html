@@ -135,7 +135,7 @@
 .dashboard-head:after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,#11151e 0%,#11151e 30%,transparent 65%);pointer-events:none}
 .hero-copy{max-width:48%;position:relative}.dashboard-period-row{display:flex;justify-content:flex-end;margin:0 0 14px}.dashboard-period-row .period-switch{background:#141820;border-color:#555b66}
 @media(max-width:700px){.dashboard-head{min-height:175px}.dashboard-head:before{left:20%;opacity:.65}.hero-copy{max-width:75%}.hero-copy h2{font-size:29px}.hero-copy h3{font-size:16px}.dashboard-period-row{justify-content:center}}
-.driver-avatar{width:44px;height:44px;flex:0 0 44px;border-radius:50%;overflow:hidden;display:grid;place-items:center;background:#303745;color:#ffda00;border:2px solid #e0b800;font-weight:800}.driver-avatar img{width:100%;height:100%;object-fit:cover}.driver-photo-edit{display:grid;gap:10px;margin-top:15px;padding-top:12px;border-top:1px solid #555}.driver-photo-edit button{margin-top:8px}.driver-photo-edit small{display:block;color:#b5bdca}</style></head><body>
+.driver-avatar{width:44px;height:44px;flex:0 0 44px;border-radius:50%;overflow:hidden;display:grid;place-items:center;background:#303745;color:#ffda00;border:2px solid #e0b800;font-weight:800}.driver-avatar img{width:100%;height:100%;object-fit:cover}.driver-photo-edit{display:grid;gap:10px;margin-top:15px;padding-top:12px;border-top:1px solid #555}.driver-photo-edit button{margin-top:8px}.driver-photo-edit small{display:block;color:#b5bdca}.operational-section{margin:16px 0}.operational-section h3{margin:0 0 5px}.operational-grid .op-kpi{background:linear-gradient(135deg,color-mix(in srgb,var(--accent) 13%,#151922),#151922);min-height:125px}.operational-grid .op-kpi strong{color:var(--accent)}.performance-panel{margin-bottom:16px}.performance-chart{width:100%;max-height:240px;display:block}</style></head><body>
 {% if page == 'login' %}
 <div class="login">
   <div class="login-deco one" aria-hidden="true">▣</div><div class="login-deco two" aria-hidden="true">▤</div>
@@ -206,6 +206,19 @@
   <div class="kpi"><div class="kpi-top"><span>Entregas na quinzena</span><span class="kpi-icon">▤</span></div><strong>{{stats.quinzena.n}}</strong><small>R$ {{'%.2f'|format(stats.quinzena.v/100)}} a pagar</small></div>
   <div class="kpi"><div class="kpi-top"><span>Entregas no mês</span><span class="kpi-icon">▦</span></div><strong>{{stats.mes.n}}</strong><small>R$ {{'%.2f'|format(stats.mes.v/100)}} a pagar</small></div>
 </div>
+<section class="operational-section">
+<h3>Indicadores operacionais</h3><p class="sub">Rotas importadas • {{period_label}}</p>
+<div class="kpi-grid operational-grid">
+{% for label,value,icon,color in [('Pacotes recebidos nas rotas',operational.total,'▣','#facc15'),('Pacotes entregues',operational.delivered,'✓','#4ade80'),('Falhas de entrega',operational.failed,'×','#f87171'),('Taxa de sucesso',('%.2f'|format(operational.rate)|replace('.',',') ~ '%') if operational.rate is not none else '—','↗','#38bdf8')] %}
+<div class="kpi op-kpi" style="--accent:{{color}}"><div class="kpi-top"><span>{{label}}</span><span class="kpi-icon">{{icon}}</span></div><strong>{{value if operational.days else '—'}}</strong><small>{{'Sem arquivo 2' if not operational.days else 'Conforme rotas importadas'}}</small></div>
+{% endfor %}
+</div><p class="sub">Pacotes recebidos = IDs distintos nas rotas por dia, não conferência física da agência. Taxa = entregues ÷ total, incluindo pendentes. Dias sem arquivo 2 não entram no cálculo.</p>
+</section>
+<section class="dash-panel performance-panel"><h3>Desempenho dos últimos 7 dias</h3><p class="sub">Taxa diária de sucesso • dias sem dados ficam em branco</p>
+<svg viewBox="0 0 700 200" role="img" aria-label="Taxa de sucesso dos últimos sete dias" class="performance-chart">
+{% for y in [0,25,50,75,100] %}<line x1="50" x2="665" y1="{{160-y*1.35}}" y2="{{160-y*1.35}}" stroke="#ffffff24"/><text x="42" y="{{164-y*1.35}}" text-anchor="end" fill="#b5bdca" font-size="11">{{y}}%</text>{% endfor %}
+{% for d in performance %}{% set x=55+loop.index0*100 %}<text x="{{x}}" y="184" fill="#b5bdca" text-anchor="middle" font-size="12">{{d.label}}</text>{% if d.rate is not none %}{% if not loop.first and performance[loop.index0-1].rate is not none %}<line x1="{{x-100}}" y1="{{160-performance[loop.index0-1].rate*1.35}}" x2="{{x}}" y2="{{160-d.rate*1.35}}" stroke="#38bdf8" stroke-width="3"/>{% endif %}<circle cx="{{x}}" cy="{{160-d.rate*1.35}}" r="5" fill="#38bdf8"><title>{{d.label}}: {{d.rate}}%</title></circle><text x="{{x}}" y="{{149-d.rate*1.35}}" text-anchor="middle" fill="#e0f2fe" font-size="11">{{'%.2f'|format(d.rate)|replace('.',',')}}%</text>{% else %}<text x="{{x}}" y="150" fill="#b5bdca" text-anchor="middle" font-size="11">—</text>{% endif %}{% endfor %}
+</svg></section>
 <div class="dashboard-grid">
   <div>
     <section class="dash-panel">
