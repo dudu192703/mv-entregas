@@ -277,6 +277,17 @@
 {% elif page=='clientes' %}
 <style>
 .cl-top{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:16px}.cl-top p{margin:0;color:#626773}.cl-total{background:#ffda16;border-radius:12px;padding:10px 20px;text-align:center;white-space:nowrap}.cl-total b{display:block;font-size:26px}.cl-search{display:flex;gap:10px;margin-bottom:16px;flex-wrap:wrap}.cl-search input{flex:1;min-width:180px}.cl-search select{width:auto}.cl-table{border-collapse:separate;border-spacing:0 5px;min-width:690px;font-size:14px}.cl-table th{background:#17191e;color:white;padding:12px}.cl-table th:first-child,.cl-table td:first-child{border-radius:10px 0 0 10px}.cl-table th:last-child,.cl-table td:last-child{border-radius:0 10px 10px 0}.cl-table td{background:white;padding:10px 12px;vertical-align:top;border:0}.cl-name{display:flex;align-items:center;gap:9px;font-weight:700;min-width:150px}.cl-avatar{background:#ffda16;border-radius:50%;width:30px;height:30px;display:grid;place-items:center;flex-shrink:0}.cl-avatar svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8}.cl-table summary{cursor:pointer;display:inline-flex;gap:7px;align-items:center;background:#edf0f3;border-radius:8px;padding:8px 10px;font-weight:600;list-style:none}.cl-table summary::-webkit-details-marker{display:none}.cl-table details[open]>summary .cl-arrow{transform:rotate(180deg)}.cl-address{font-size:13px;max-width:300px;padding:8px 0;border-bottom:1px solid #eee;overflow-wrap:anywhere}.cl-phone{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.cl-phone details summary{background:#ffda16}.cl-phone form{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.cl-phone input{width:160px}.cl-phone button{padding:8px 10px}.cl-count{font-size:19px;font-weight:800;white-space:nowrap}.cl-note{font-size:12px;color:#666;margin-top:12px}@media(max-width:700px){.cl-top{align-items:flex-start}.cl-total{padding:8px 12px}.cl-table{min-width:650px}}
+
+.layout .cl-table td{background:#202630;color:#f5f6fa;border-top:1px solid #414956;border-bottom:1px solid #414956}
+.layout .cl-table th{background:#171b23;color:#f5f6fa}
+.cl-table .cl-name,.cl-table .cl-phone,.cl-table .cl-address,.cl-table label{color:#f5f6fa}
+.cl-table summary{background:#303947;color:#f5f6fa}
+.cl-table .cl-phone details summary,.cl-avatar,.cl-total{background:#ffda16;color:#151515}
+.cl-table .cl-address{border-color:#414956}
+.cl-table small,.cl-top p,.cl-note{color:#c4cbd6}
+.cl-count{color:#ffda16}
+.cl-table tbody tr:hover td{background:#29313d}
+.cl-table summary:focus-visible{outline:2px solid #ffda16;outline-offset:2px}
 </style>
 <div class="cl-top"><p>Clientes e endereços cadastrados nas entregas</p><div class="cl-total">Total de Clientes<b>{{total_clientes}}</b></div></div>
 <form method="get" action="/clientes" class="cl-search"><input name="q" value="{{q}}" maxlength="200" placeholder="Buscar por nome, telefone ou endereço..." aria-label="Buscar clientes"><select name="filtro" aria-label="Filtrar clientes"><option value="">Todos os clientes</option><option value="com" {% if filtro=='com' %}selected{% endif %}>Com telefone</option><option value="sem" {% if filtro=='sem' %}selected{% endif %}>Sem telefone</option></select><button type="submit">Buscar</button></form>
