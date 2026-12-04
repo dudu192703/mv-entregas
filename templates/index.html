@@ -209,10 +209,10 @@
 <section class="operational-section">
 <h3>Indicadores operacionais</h3><p class="sub">Rotas importadas • {{period_label}}</p>
 <div class="kpi-grid operational-grid">
-{% for label,value,icon,color in [('Pacotes recebidos nas rotas',operational.total,'▣','#facc15'),('Pacotes entregues',operational.delivered,'✓','#4ade80'),('Falhas de entrega',operational.failed,'×','#f87171'),('Taxa de sucesso',('%.2f'|format(operational.rate)|replace('.',',') ~ '%') if operational.rate is not none else '—','↗','#38bdf8')] %}
-<div class="kpi op-kpi" style="--accent:{{color}}"><div class="kpi-top"><span>{{label}}</span><span class="kpi-icon">{{icon}}</span></div><strong>{{value if operational.days else '—'}}</strong><small>{{'Sem arquivo 2' if not operational.days else 'Conforme rotas importadas'}}</small></div>
+{% for label,value,icon,color in [('Pacotes previstos',operational.expected if operational.expected_days else '—','▣','#facc15'),('Faltantes na agência',operational.missing if operational.expected_days else '—','!','#fb923c'),('Pacotes recebidos nas rotas',operational.total,'▣','#facc15'),('Pacotes entregues',operational.delivered,'✓','#4ade80'),('Falhas de entrega',operational.failed,'×','#f87171'),('Taxa de sucesso',('%.2f'|format(operational.rate)|replace('.',',') ~ '%') if operational.rate is not none else '—','↗','#38bdf8')] %}
+<div class="kpi op-kpi" style="--accent:{{color}}"><div class="kpi-top"><span>{{label}}</span><span class="kpi-icon">{{icon}}</span></div><strong>{{value if operational.days or (label=='Pacotes previstos' and operational.expected_days) else '—'}}</strong><small>{{'Sem arquivo 2' if not operational.days else 'Conforme rotas importadas'}}</small></div>
 {% endfor %}
-</div><p class="sub">Pacotes recebidos = IDs distintos nas rotas por dia, não conferência física da agência. Taxa = entregues ÷ total, incluindo pendentes. Dias sem arquivo 2 não entram no cálculo.</p>
+</div><p class="sub">Pacotes recebidos = IDs distintos nas rotas por dia, não conferência física da agência. Taxa = entregues ÷ total, incluindo pendentes. Dias sem arquivo 2 não entram na taxa. Faltantes são confirmados na auditoria pelo mapa.</p>
 </section>
 <section class="dash-panel performance-panel"><h3>Desempenho dos últimos 7 dias</h3><p class="sub">Taxa diária de sucesso • dias sem dados ficam em branco</p>
 <svg viewBox="0 0 700 200" role="img" aria-label="Taxa de sucesso dos últimos sete dias" class="performance-chart">
@@ -467,9 +467,9 @@ refresh().catch(e=>status.textContent=e.message);
 <label>Pacotes por parada <select id="quantity"><option value="">Todos</option><option value="one">Apenas um</option><option value="many">Dois ou mais</option></select></label>
 <label>Motorista <select id="driver"><option value="">Todos</option></select></label>
 <label>Rota <select id="route"><option value="">Todas</option></select></label>
-<label>Status <select id="state"><option value="">Todos</option><option value="pending">Pendentes</option><option value="delivered">Entregues</option><option value="failed">Falhas</option></select></label>
+<label>Status <select id="state"><option value="">Todos</option><option value="pending">Pendentes</option><option value="delivered">Entregues</option><option value="failed">Falhas</option><option value="missing">Faltantes</option><option value="review">A conferir</option></select></label>
 </div>
-<p>🔵 Pendentes · 🟢 Entregues · 🔴 Falhas</p><p id="route-status" role="status"></p>
+<p>🔵 Pendentes · 🟢 Entregues · 🔴 Falhas · 🟠 Faltantes · ⚪ A conferir</p><p id="route-status" role="status"></p>
 <div id="route-map" style="height:65vh;min-height:320px;border-radius:10px"></div>
 </section>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
@@ -491,11 +491,11 @@ const s=states(p), q=el('quantity').value;
 if(q==='one'&&p.quantidade!==1||q==='many'&&p.quantidade<2||el('driver').value&&p.motorista!==el('driver').value||el('route').value&&p.rota!==el('route').value||el('state').value&&!s.includes(el('state').value))continue;
 const lat=Number(p.latitude),lon=Number(p.longitude);
 if(p.latitude==null||p.longitude==null||p.latitude===''||p.longitude===''||!Number.isFinite(lat)||!Number.isFinite(lon)||Math.abs(lat)>90||Math.abs(lon)>180){skipped++;continue;}
-const color=s.includes('failed')?'#dc2626':s.every(x=>x==='delivered')?'#16a34a':'#2879ef';
+const color=s.includes('missing')?'#ea580c':s.includes('review')?'#64748b':s.includes('failed')?'#dc2626':s.every(x=>x==='delivered')?'#16a34a':'#2879ef';
 const label=document.createElement('span');label.textContent=String(p.numero??'?');
 label.style.cssText='display:grid;place-items:center;background:'+color+';color:white;border:2px solid white;border-radius:50%;width:34px;height:34px;font-weight:bold;box-shadow:0 1px 5px #555';
 const popup=document.createElement('div');
-for(const line of ['Rota: '+p.rota,'Parada: '+p.numero,'Motorista: '+(p.motorista||'Não informado'),'Endereço: '+(p.endereco||'Não coletado'),'Cliente: '+(p.cliente||'Não informado'),'Referência: '+(p.referencia||''),'Pacotes: '+p.quantidade,'IDs: '+p.ids.join(', '),'Status: '+s.map(x=>({pending:'Pendente',delivered:'Entregue',failed:'Falha'}[x]||x)).join(', ')]){
+for(const line of ['Rota: '+p.rota,'Parada: '+p.numero,'Motorista: '+(p.motorista||'Não informado'),'Endereço: '+(p.endereco||'Não coletado'),'Cliente: '+(p.cliente||'Não informado'),'Referência: '+(p.referencia||''),'Pacotes: '+p.quantidade,'IDs: '+p.ids.join(', '),'Status: '+s.map(x=>({pending:'Pendente',delivered:'Entregue',failed:'Falha',missing:'Faltante na agência',review:'A conferir'}[x]||x)).join(', ')]){
 const d=document.createElement('div');d.textContent=line;popup.appendChild(d);}
 const commercial=p.tipo_entrega==='business'||(p.tipos_local||[]).includes('store');
 let marker;
@@ -515,7 +515,7 @@ for(const i of [idx,...days.map((_,i)=>i).filter(i=>i!==idx)]){const line=docume
 marker=L.marker([lat,lon],{icon:L.divIcon({html:label,className:'',iconSize:[34,34],iconAnchor:[17,17]})}).bindPopup(popup).bindTooltip(tip,{direction:'top',offset:[0,-24]}).addTo(layer);
 }else{marker=L.marker([lat,lon],{icon:L.divIcon({html:label,className:'',iconSize:[34,34],iconAnchor:[17,17]})}).bindPopup(popup).addTo(layer);}
 
-if(p.statuses&&p.statuses.length&&p.ids.length===p.statuses.length){
+if((p.motorista||p.agency_check)&&p.statuses&&p.statuses.length&&p.ids.length===p.statuses.length){
 const day=el('route-day').value;
 const details=document.createElement('details'),summary=document.createElement('summary');
 summary.textContent='Alterar status';summary.style.cssText='cursor:pointer;font-weight:bold;margin-top:10px;color:#222;background:#facc15;padding:8px;border-radius:6px';
@@ -524,7 +524,7 @@ p.ids.forEach((sid,i)=>{
 const line=document.createElement('div');line.style.cssText='margin:8px 0;display:grid;gap:5px';
 const title=document.createElement('span');title.textContent='Pacote '+sid;
 const select=document.createElement('select');
-for(const [v,t] of [['pending','Pendente'],['delivered','Entregue'],['failed','Falha']])select.add(new Option(t,v));
+for(const [v,t] of (p.agency_check?[['review','A conferir'],['missing','Faltante na agência']]:[['pending','Pendente'],['delivered','Entregue'],['failed','Falha']]))select.add(new Option(t,v));
 select.value=p.statuses[i];
 const save=document.createElement('button');save.type='button';save.textContent='Salvar alteração';
 const msg=document.createElement('small');msg.setAttribute('role','status');
@@ -532,7 +532,7 @@ save.onclick=async()=>{
 if(el('route-day').value!==day){msg.textContent='Data alterada. Abra a parada novamente.';return;}
 save.disabled=true;
 try{
-const r=await fetch('/api/rotas/'+day+'/status',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({route:String(p.rota),shipment:String(sid),status:select.value,token:{{csrf|tojson}}})});
+const r=await fetch(p.agency_check?'/api/agency-check/'+day:'/api/rotas/'+day+'/status',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({route:String(p.rota),shipment:String(sid),status:select.value,token:{{csrf|tojson}}})});
 if(!r.ok){const e=await r.json().catch(()=>({}));throw Error(typeof e.detail==='string'?e.detail:'Não foi possível salvar');}
 if(el('route-day').value===day){await load();status.textContent+=' · Status salvo';}
 }catch(e){msg.textContent=e.message;}finally{save.disabled=false;}
