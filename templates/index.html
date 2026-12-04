@@ -212,7 +212,7 @@
 {% for label,value,icon,color in [('Pacotes previstos',operational.expected if operational.expected_days else '—','▣','#facc15'),('Faltantes na agência',operational.missing if operational.expected_days else '—','!','#fb923c'),('Pacotes recebidos nas rotas',operational.total,'▣','#facc15'),('Pacotes entregues',operational.delivered,'✓','#4ade80'),('Falhas de entrega',operational.failed,'×','#f87171'),('Taxa de sucesso',('%.2f'|format(operational.rate)|replace('.',',') ~ '%') if operational.rate is not none else '—','↗','#38bdf8')] %}
 <div class="kpi op-kpi" style="--accent:{{color}}"><div class="kpi-top"><span>{{label}}</span><span class="kpi-icon">{{icon}}</span></div><strong>{{value if operational.days or (label=='Pacotes previstos' and operational.expected_days) else '—'}}</strong><small>{{'Sem arquivo 2' if not operational.days else 'Conforme rotas importadas'}}</small></div>
 {% endfor %}
-</div><p class="sub">Pacotes recebidos = IDs distintos nas rotas por dia, não conferência física da agência. Taxa = entregues ÷ total, incluindo pendentes. Dias sem arquivo 2 não entram na taxa. Faltantes são confirmados na auditoria pelo mapa.</p>
+</div><p class="sub">Pacotes recebidos = IDs distintos nas rotas por dia, não conferência física da agência. Taxa = entregues ÷ total, incluindo pendentes. Dias sem arquivo 2 não entram na taxa. Faltantes = diferença positiva diária entre previstos e recebidos, somente em dias com ambos os arquivos. Indica possível falta, não perda física confirmada.</p>
 </section>
 <section class="dash-panel performance-panel"><h3>Desempenho dos últimos 7 dias</h3><p class="sub">Taxa diária de sucesso • dias sem dados ficam em branco</p>
 <svg viewBox="0 0 700 200" role="img" aria-label="Taxa de sucesso dos últimos sete dias" class="performance-chart">
@@ -471,7 +471,7 @@ refresh().catch(e=>status.textContent=e.message);
 <label>Rota <select id="route"><option value="">Todas</option></select></label>
 <label>Status <select id="state"><option value="">Todos</option><option value="pending">Pendentes</option><option value="delivered">Entregues</option><option value="failed">Falhas</option><option value="missing">Faltantes</option><option value="review">A conferir</option></select></label>
 </div>
-<p>🔵 Pendentes · 🟢 Entregues · 🔴 Falhas · 🟠 Faltantes · ⚪ A conferir</p><p id="route-status" role="status"></p>
+<p>🔵 Pendentes · 🟢 Entregues · 🔴 Falhas · 🟠 Possíveis faltantes · ⚪ A conferir</p><p id="route-status" role="status"></p>
 <div id="route-map" style="height:65vh;min-height:320px;border-radius:10px"></div>
 </section>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
@@ -497,7 +497,7 @@ const color=s.includes('missing')?'#ea580c':s.includes('review')?'#64748b':s.inc
 const label=document.createElement('span');label.textContent=String(p.numero??'?');
 label.style.cssText='display:grid;place-items:center;background:'+color+';color:white;border:2px solid white;border-radius:50%;width:34px;height:34px;font-weight:bold;box-shadow:0 1px 5px #555';
 const popup=document.createElement('div');
-for(const line of ['Rota: '+p.rota,'Parada: '+p.numero,'Motorista: '+(p.motorista||'Não informado'),'Endereço: '+(p.endereco||'Não coletado'),'Cliente: '+(p.cliente||'Não informado'),'Referência: '+(p.referencia||''),'Pacotes: '+p.quantidade,'IDs: '+p.ids.join(', '),'Status: '+s.map(x=>({pending:'Pendente',delivered:'Entregue',failed:'Falha',missing:'Faltante na agência',review:'A conferir'}[x]||x)).join(', ')]){
+for(const line of ['Rota: '+p.rota,'Parada: '+p.numero,'Motorista: '+(p.motorista||'Não informado'),'Endereço: '+(p.endereco||'Não coletado'),'Cliente: '+(p.cliente||'Não informado'),'Referência: '+(p.referencia||''),'Pacotes: '+p.quantidade,'IDs: '+p.ids.join(', '),'Status: '+s.map(x=>({pending:'Pendente',delivered:'Entregue',failed:'Falha',missing:'Possível faltante na agência',review:'A conferir'}[x]||x)).join(', ')]){
 const d=document.createElement('div');d.textContent=line;popup.appendChild(d);}
 const commercial=p.tipo_entrega==='business'||(p.tipos_local||[]).includes('store');
 let marker;
