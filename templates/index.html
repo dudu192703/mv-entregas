@@ -128,6 +128,13 @@
 .hero-copy{align-self:center}.hero-copy h2{font-size:42px;line-height:1.1;margin:0 0 5px;color:white}.hero-copy h3{font-size:21px;margin:0 0 8px;font-weight:500}.hero-copy h2:before{content:"▥";color:#ffcc00;margin-right:12px}.hero-copy p{font-size:12px;max-width:430px}.dashboard-head .period-switch{align-self:end;position:relative;background:#11151ee8}
 .kpi{min-height:145px}.kpi strong{font-size:36px}.dash-panel h3{font-size:21px}.rank-item{background:#ffffff04;border-radius:10px;margin-bottom:6px}
 @media(max-width:900px){.dashboard-head{grid-template-columns:1fr;background-size:auto 100%;min-height:190px}.hero-copy h2{font-size:32px}.dashboard-head .period-switch{justify-self:start}}
+
+/* Banner integrado e filtros independentes */
+.dashboard-head{display:flex;align-items:center;min-height:clamp(185px,19vw,260px);position:relative;background:#11151e;overflow:hidden;margin-bottom:10px}
+.dashboard-head:before{content:"";position:absolute;inset:0 0 0 34%;z-index:-1;background:url('https://raw.githubusercontent.com/dudu192703/mv-entregas/main/mv-banner.jpg') right center/contain no-repeat;mask-image:linear-gradient(to right,transparent 0%,#000 36%);-webkit-mask-image:linear-gradient(to right,transparent 0%,#000 36%)}
+.dashboard-head:after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,#11151e 0%,#11151e 30%,transparent 65%);pointer-events:none}
+.hero-copy{max-width:48%;position:relative}.dashboard-period-row{display:flex;justify-content:flex-end;margin:0 0 14px}.dashboard-period-row .period-switch{background:#141820;border-color:#555b66}
+@media(max-width:700px){.dashboard-head{min-height:175px}.dashboard-head:before{left:20%;opacity:.65}.hero-copy{max-width:75%}.hero-copy h2{font-size:29px}.hero-copy h3{font-size:16px}.dashboard-period-row{justify-content:center}}
 </style></head><body>
 {% if page == 'login' %}
 <div class="login">
@@ -187,12 +194,12 @@
 {% if page=='dashboard' %}
 <div class="dashboard-head">
   <div class="hero-copy"><h2>Dashboard</h2><h3>Visão geral das entregas</h3><p>Indicadores atualizados com os lançamentos cadastrados • {{period_label}}</p></div>
-  <div class="period-switch" aria-label="Filtrar período">
+  </div>
+<div class="dashboard-period-row"><div class="period-switch" aria-label="Filtrar período">
     {% for key,label in [('dia','Hoje'),('semana','Semana'),('quinzena','Quinzena'),('mes','Mês')] %}
     <a href="/?periodo={{key}}" class="{{'selected' if periodo==key else ''}}">{{label}}</a>
     {% endfor %}
-  </div>
-</div>
+  </div></div>
 <div class="kpi-grid">
   <div class="kpi"><div class="kpi-top"><span>Entregas hoje</span><span class="kpi-icon">▣</span></div><strong>{{stats.dia.n}}</strong><small>R$ {{'%.2f'|format(stats.dia.v/100)}} a pagar</small></div>
   <div class="kpi"><div class="kpi-top"><span>Entregas na semana</span><span class="kpi-icon">▥</span></div><strong>{{stats.semana.n}}</strong><small>R$ {{'%.2f'|format(stats.semana.v/100)}} a pagar</small></div>
