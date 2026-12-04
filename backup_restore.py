@@ -26,6 +26,11 @@ def install(app, db_path, auth, csrf, render):
         auth(request)
         return render(request, "configuracoes", mensagem=mensagem)
 
+    @app.get("/backup")
+    def backup_page(request: Request, mensagem: str = ""):
+        auth(request)
+        return render(request, "backup", mensagem=mensagem)
+
     @app.post("/configuracoes/baixar")
     def download(request: Request, token: str = Form(...)):
         auth(request)
@@ -100,4 +105,4 @@ def install(app, db_path, auth, csrf, render):
                         destination.close()
         except (ValueError, OSError, zipfile.BadZipFile, sqlite3.DatabaseError) as error:
             raise HTTPException(400, "Nao foi possivel restaurar: " + str(error))
-        return RedirectResponse("/configuracoes?mensagem=Dados+restaurados", status_code=303)
+        return RedirectResponse("/backup?mensagem=Dados+restaurados", status_code=303)
