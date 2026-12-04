@@ -216,8 +216,8 @@ def home(request: Request, periodo: str = "quinzena"):
             agency_reconciliation(c,rec["day"],first,second)
             operational["expected"]+=sum(p["quantidade"] for p in first)
             operational["expected_days"]+=1
-            # Count only confirmed missing IDs; unmatched IDs remain subject to audit.
-            operational["missing"]+=len({sid for p in first for sid,st in zip(p["ids"],p["agency_statuses"]) if st=="missing"})
+            if rec["day"] in operational_days:
+                operational["missing"]+=max(0,sum(p["quantidade"] for p in first)-operational_days[rec["day"]]["total"])
         operational["days"]=sum(str(start)<=day<=str(end) for day in operational_days)
         operational["rate"]=round(100*operational["delivered"]/operational["total"],2) if operational["total"] else None
         performance=[]
@@ -862,7 +862,12 @@ def read_route_import(request: Request, day: date):
             if q["latitude"] is None: merged["latitude"]=p["latitude"]
             if q["longitude"] is None: merged["longitude"]=p["longitude"]
             result.append(merged)
-        else: result.append({**p,"statuses":p["agency_statuses"],"agency_check":closed})
+        else:
+            # Unmatched stops are possible shortages, not proof of physical loss.
+            statuses=p["agency_statuses"]
+            if second and all(q.get("motorista") for q in second) and not any(by_id.get(s) for s in p["ids"]) and j is None and (key(p) is None or not by_key.get(key(p))):
+                statuses=["missing" if st in ("pending","review") else st for st in statuses]
+            result.append({**p,"statuses":statuses,"agency_check":closed})
     # Keep unmatched complement records visible without claiming a match.
     for j,q in enumerate(second):
         if j not in used: result.append({**q,"sem_correspondencia":True})
