@@ -9,8 +9,8 @@ import unicodedata
 from pydantic import BaseModel, Field
 from datetime import date, datetime, timedelta
 from contextlib import contextmanager
-from fastapi import FastAPI, Request, Form, HTTPException
-from fastapi.responses import HTMLResponse, RedirectResponse, StreamingResponse
+from fastapi import FastAPI, Request, Form, HTTPException, UploadFile, File
+from fastapi.responses import HTMLResponse, RedirectResponse, StreamingResponse, Response
 from fastapi.templating import Jinja2Templates
 from starlette.middleware.sessions import SessionMiddleware
 from reportlab.platypus import SimpleDocTemplate, Paragraph, Table, TableStyle, Spacer, PageBreak
@@ -43,6 +43,7 @@ with db() as c:
       id INTEGER PRIMARY KEY, name TEXT NOT NULL, plate TEXT NOT NULL,
       cpf TEXT NOT NULL UNIQUE, rate_cents INTEGER NOT NULL CHECK(rate_cents>=0)
     );
+    CREATE TABLE IF NOT EXISTS driver_photos (driver_id INTEGER PRIMARY KEY REFERENCES drivers(id) ON DELETE CASCADE, photo BLOB NOT NULL);
     CREATE TABLE IF NOT EXISTS deliveries (
       id INTEGER PRIMARY KEY, driver_id INTEGER NOT NULL REFERENCES drivers(id),
       day TEXT NOT NULL, packages INTEGER NOT NULL CHECK(packages>=0),
@@ -209,7 +210,7 @@ def home(request: Request, periodo: str = "quinzena"):
             ).fetchone()
             stats[key] = dict(r)
         ranking = [dict(row) for row in c.execute(
-            "SELECT d.name, COALESCE(SUM(e.packages),0) n, "
+            "SELECT d.id,d.name, EXISTS(SELECT 1 FROM driver_photos p WHERE p.driver_id=d.id) has_photo, COALESCE(SUM(e.packages),0) n, "
             "COALESCE(SUM(e.packages*e.rate_cents),0) v "
             "FROM drivers d LEFT JOIN combined_deliveries e ON e.driver_id=d.id "
             "AND e.day BETWEEN ? AND ? GROUP BY d.id ORDER BY n DESC,d.name",
@@ -268,7 +269,7 @@ def logout(request: Request, token: str = Form(...)):
 def drivers(request: Request):
     auth(request)
     with db() as c:
-        ds=c.execute("SELECT * FROM drivers ORDER BY name").fetchall()
+        ds=c.execute("SELECT d.*, EXISTS(SELECT 1 FROM driver_photos p WHERE p.driver_id=d.id) has_photo FROM drivers d ORDER BY name").fetchall()
         entries=c.execute("SELECT e.*,d.name FROM deliveries e JOIN drivers d ON d.id=e.driver_id ORDER BY e.day DESC,e.id DESC LIMIT 100").fetchall()
     return render(request,"motoristas",drivers=ds,entries=entries)
 
@@ -305,6 +306,41 @@ def edit_driver(request: Request, driver_id:int, token:str=Form(...), name:str=F
                       (name.strip(),plate_value,stored_cpf,cents(rate),driver_id))
         except sqlite3.IntegrityError:
             raise HTTPException(400,"CPF já cadastrado")
+    return RedirectResponse("/motoristas",303)
+
+
+@app.get("/motoristas/{driver_id}/foto")
+def driver_photo(request: Request, driver_id: int):
+    auth(request)
+    with db() as c:
+        row=c.execute("SELECT photo FROM driver_photos WHERE driver_id=?",(driver_id,)).fetchone()
+    if not row: raise HTTPException(404,"Foto não cadastrada")
+    return Response(row["photo"],media_type="image/jpeg",headers={"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"})
+
+@app.post("/motoristas/{driver_id}/foto")
+def save_driver_photo(request: Request, driver_id: int, token: str=Form(...), foto: UploadFile|None=File(None), remover: str=Form("")):
+    auth(request); csrf(request,token)
+    with db() as c:
+        if not c.execute("SELECT 1 FROM drivers WHERE id=?",(driver_id,)).fetchone():
+            raise HTTPException(404,"Motorista não encontrado")
+        if remover=="1":
+            c.execute("DELETE FROM driver_photos WHERE driver_id=?",(driver_id,))
+        else:
+            if not foto: raise HTTPException(400,"Selecione uma foto")
+            raw=foto.file.read(5*1024*1024+1)
+            if len(raw)>5*1024*1024: raise HTTPException(400,"Foto deve ter até 5 MB")
+            from PIL import Image, ImageOps
+            try:
+                with Image.open(io.BytesIO(raw)) as im:
+                    if im.format not in ("JPEG","PNG","WEBP") or im.width*im.height>20000000:
+                        raise ValueError("Formato ou tamanho inválido")
+                    im=ImageOps.exif_transpose(im).convert("RGB")
+                    im=ImageOps.fit(im,(320,320))
+                    out=io.BytesIO()
+                    im.save(out,format="JPEG",quality=88)
+            except Exception:
+                raise HTTPException(400,"Foto inválida. Use JPG, PNG ou WebP.")
+            c.execute("INSERT INTO driver_photos(driver_id,photo) VALUES(?,?) ON CONFLICT(driver_id) DO UPDATE SET photo=excluded.photo",(driver_id,out.getvalue()))
     return RedirectResponse("/motoristas",303)
 
 @app.post("/entregas")
