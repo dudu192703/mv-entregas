@@ -209,6 +209,15 @@ def home(request: Request, periodo: str = "quinzena"):
                     if sid: units.setdefault(str(sid),set()).add(status)
             operational_days[rec["day"]]=dict(total=len(units),delivered=sum(v=={"delivered"} for v in units.values()),failed=sum(v=={"failed"} for v in units.values()),pending=sum(v=={"pending"} for v in units.values()))
         operational={k:sum(v[k] for day,v in operational_days.items() if str(start)<=day<=str(end)) for k in ("total","delivered","failed","pending")}
+        operational.update(expected=0,missing=0,review=0,expected_days=0)
+        for rec in c.execute("SELECT day,payload FROM route_imports WHERE stage=1 AND day BETWEEN ? AND ?",(str(start),str(end))).fetchall():
+            first=json.loads(rec["payload"])
+            second=route_rows(c,rec["day"])
+            agency_reconciliation(c,rec["day"],first,second)
+            operational["expected"]+=sum(p["quantidade"] for p in first)
+            operational["expected_days"]+=1
+            # Count only confirmed missing IDs; unmatched IDs remain subject to audit.
+            operational["missing"]+=len({sid for p in first for sid,st in zip(p["ids"],p["agency_statuses"]) if st=="missing"})
         operational["days"]=sum(str(start)<=day<=str(end) for day in operational_days)
         operational["rate"]=round(100*operational["delivered"]/operational["total"],2) if operational["total"] else None
         performance=[]
@@ -790,12 +799,36 @@ def cliente_telefone(request: Request, nome: str = Form(...), phone: str = Form(
             c.execute("DELETE FROM customer_phones WHERE name_key=?", (key,))
     return RedirectResponse("/clientes", status_code=303)
 
+def agency_reconciliation(c, day, first, second):
+    c.execute("CREATE TABLE IF NOT EXISTS agency_checks(day TEXT, route TEXT, shipment TEXT, status TEXT, PRIMARY KEY(day,route,shipment))")
+    closed=bool(first and second) and all(str(p.get("status_rota","")).lower() in ("close","finished","finalized","completed","finalizado") for p in second)
+    actual={str(s) for p in second for s in p["ids"]}
+    checks={(r["route"],r["shipment"]):r["status"] for r in c.execute("SELECT route,shipment,status FROM agency_checks WHERE day=?",(day,))}
+    # Different identifier namespaces prevent inferring physical absence from an ID mismatch.
+    for p in first:
+        p["agency_statuses"]=[("pending" if not closed or str(s) in actual else checks.get((str(p["rota"]),str(s)),"review")) for s in p["ids"]]
+    return closed
+
+@app.post("/api/agency-check/{day}")
+def agency_check(request: Request, day: date, edit: RouteStatusEdit):
+    auth(request); csrf(request,edit.token)
+    if edit.status not in ("missing","review"): raise HTTPException(400,"Status inválido")
+    with db() as c:
+        stages={r["stage"]:json.loads(r["payload"]) for r in c.execute("SELECT stage,payload FROM route_imports WHERE day=?",(str(day),))}
+        first=stages.get(1,[]); second=apply_route_status(c,str(day),stages.get(2,[]))
+        if not agency_reconciliation(c,str(day),first,second): raise HTTPException(409,"Finalize todas as rotas primeiro")
+        matches=[p for p in first if str(p["rota"])==edit.route and edit.shipment in p["ids"]]
+        if len(matches)!=1 or any(edit.shipment in p["ids"] for p in second): raise HTTPException(409,"Pacote vinculado ou identificação ambígua")
+        c.execute("INSERT INTO agency_checks VALUES(?,?,?,?) ON CONFLICT(day,route,shipment) DO UPDATE SET status=excluded.status",(str(day),edit.route,edit.shipment,edit.status))
+    return {"ok":True}
+
 @app.get("/api/rotas/{day}")
 def read_route_import(request: Request, day: date):
     auth(request)
     with db() as c:
         stages={r["stage"]:json.loads(r["payload"]) for r in c.execute("SELECT stage,payload FROM route_imports WHERE day=?",(str(day),))}
         if 2 in stages: stages[2]=apply_route_status(c,str(day),stages[2])
+        closed=agency_reconciliation(c,str(day),stages.get(1,[]),stages.get(2,[]))
     first=stages.get(1,[]); second=stages.get(2,[])
     # Match only unique shared IDs or unique exact sequence and coordinates.
     def key(p):
@@ -829,7 +862,7 @@ def read_route_import(request: Request, day: date):
             if q["latitude"] is None: merged["latitude"]=p["latitude"]
             if q["longitude"] is None: merged["longitude"]=p["longitude"]
             result.append(merged)
-        else: result.append(p)
+        else: result.append({**p,"statuses":p["agency_statuses"],"agency_check":closed})
     # Keep unmatched complement records visible without claiming a match.
     for j,q in enumerate(second):
         if j not in used: result.append({**q,"sem_correspondencia":True})
