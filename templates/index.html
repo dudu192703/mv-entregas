@@ -497,7 +497,7 @@ const color=s.includes('missing')?'#ea580c':s.includes('review')?'#64748b':s.inc
 const label=document.createElement('span');label.textContent=String(p.numero??'?');
 label.style.cssText='display:grid;place-items:center;background:'+color+';color:white;border:2px solid white;border-radius:50%;width:34px;height:34px;font-weight:bold;box-shadow:0 1px 5px #555';
 const popup=document.createElement('div');
-for(const line of ['Rota: '+p.rota,'Parada: '+p.numero,'Motorista: '+(p.motorista||'Não informado'),'Endereço: '+(p.endereco||'Não coletado'),'Cliente: '+(p.cliente||'Não informado'),'Referência: '+(p.referencia||''),'Pacotes: '+p.quantidade,'IDs originais: '+(p.ids_iniciais||p.ids).join(', '),...(p.ids_iniciais?['IDs arquivo 2: '+p.ids.join(', '),'Parada arquivo 2: '+p.numero_complemento]:[]),'Status: '+s.map(x=>({pending:'Pendente',delivered:'Entregue',failed:'Falha',missing:'Possível faltante na agência',review:'A conferir'}[x]||x)).join(', ')]){
+for(const line of ['Rota: '+p.rota,'Parada: '+p.numero,'Motorista: '+(p.motorista||'Não informado'),'Endereço: '+(p.endereco||'Não coletado'),'Cliente: '+(p.cliente||'Não informado'),'Referência: '+(p.referencia||''),'Pacotes: '+p.quantidade,'IDs originais: '+(p.ids_iniciais||p.ids).join(', '),...(p.ids_iniciais&&!p.conciliacao_zero?['IDs arquivo 2: '+p.ids.join(', '),'Parada arquivo 2: '+p.numero_complemento]:[]),'Status: '+s.map(x=>({pending:'Pendente',delivered:'Entregue',failed:'Falha',missing:'Possível faltante na agência',review:'A conferir'}[x]||x)).join(', ')]){
 const d=document.createElement('div');d.textContent=line;popup.appendChild(d);}
 const commercial=p.tipo_entrega==='business'||(p.tipos_local||[]).includes('store');
 let marker;
@@ -524,7 +524,7 @@ summary.textContent='Alterar status';summary.style.cssText='cursor:pointer;font-
 details.appendChild(summary);
 p.ids.forEach((sid,i)=>{
 const line=document.createElement('div');line.style.cssText='margin:8px 0;display:grid;gap:5px';
-const title=document.createElement('span');title.textContent='Pacote '+sid;
+const title=document.createElement('span');title.textContent=p.conciliacao_zero?(p.ids_iniciais.length===1?'Pacote '+p.ids_iniciais[0]:'Unidade '+(i+1)+' — vínculo individual a conferir'):'Pacote '+sid;
 const select=document.createElement('select');
 for(const [v,t] of (p.agency_check?[['review','A conferir'],['missing','Faltante na agência']]:[['pending','Pendente'],['delivered','Entregue'],['failed','Falha']]))select.add(new Option(t,v));
 select.value=p.statuses[i];
