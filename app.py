@@ -859,6 +859,7 @@ def read_route_import(request: Request, day: date):
         return " ".join(re.sub(r"[^\w]+"," ",unicodedata.normalize("NFKC",str(p.get("endereco") or "")).casefold()).split())
     zero_candidates={}
     ambiguous_zero=set()
+    reconciled_zero=set()
     for i,p in enumerate(first):
         if i in matches: continue
         addr=address_key(p)
@@ -868,6 +869,7 @@ def read_route_import(request: Request, day: date):
     for i,js in zero_candidates.items():
         if len(js)==1 and sum(js[0] in other for other in zero_candidates.values())==1:
             matches[i]=js[0]; counts[js[0]]=1
+            reconciled_zero.add(i)
         else: ambiguous_zero.add(i)
     used=set(); result=[]
     for i,p in enumerate(first):
@@ -875,6 +877,7 @@ def read_route_import(request: Request, day: date):
         if j is not None and counts[j]==1:
             q=second[j]; used.add(j)
             merged={**p,**q,"numero":p["numero"],"rota_inicial":p["rota"],"ids_iniciais":p["ids"],"numero_complemento":q["numero"]}
+            if i in reconciled_zero: merged["conciliacao_zero"]=True
             if q["latitude"] is None: merged["latitude"]=p["latitude"]
             if q["longitude"] is None: merged["longitude"]=p["longitude"]
             result.append(merged)
