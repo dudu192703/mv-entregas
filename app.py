@@ -853,19 +853,37 @@ def read_route_import(request: Request, day: date):
         if len(candidates)==1: matches[i]=next(iter(candidates))
     counts={}
     for j in matches.values(): counts[j]=counts.get(j,0)+1
+    # Reconcile extra stops (sequence zero) only when the address and count
+    # identify a unique unmatched pair in both directions.
+    def address_key(p):
+        return " ".join(re.sub(r"[^\w]+"," ",unicodedata.normalize("NFKC",str(p.get("endereco") or "")).casefold()).split())
+    zero_candidates={}
+    ambiguous_zero=set()
+    for i,p in enumerate(first):
+        if i in matches: continue
+        addr=address_key(p)
+        if not addr or not re.search(r"\d",addr): continue
+        candidates=[j for j,q in enumerate(second) if str(q.get("numero"))=="0" and j not in counts and q.get("motorista") and address_key(q)==addr and p.get("quantidade")==q.get("quantidade")]
+        if candidates: zero_candidates[i]=candidates
+    for i,js in zero_candidates.items():
+        if len(js)==1 and sum(js[0] in other for other in zero_candidates.values())==1:
+            matches[i]=js[0]; counts[js[0]]=1
+        else: ambiguous_zero.add(i)
     used=set(); result=[]
     for i,p in enumerate(first):
         j=matches.get(i)
         if j is not None and counts[j]==1:
             q=second[j]; used.add(j)
-            merged={**p,**q,"numero":p["numero"],"rota_inicial":p["rota"],"ids_iniciais":p["ids"]}
+            merged={**p,**q,"numero":p["numero"],"rota_inicial":p["rota"],"ids_iniciais":p["ids"],"numero_complemento":q["numero"]}
             if q["latitude"] is None: merged["latitude"]=p["latitude"]
             if q["longitude"] is None: merged["longitude"]=p["longitude"]
             result.append(merged)
         else:
             # Unmatched stops are possible shortages, not proof of physical loss.
             statuses=p["agency_statuses"]
-            if second and all(q.get("motorista") for q in second) and not any(by_id.get(s) for s in p["ids"]) and j is None and (key(p) is None or not by_key.get(key(p))):
+            if i in ambiguous_zero:
+                statuses=["review" for _ in p["ids"]]
+            elif second and all(q.get("motorista") for q in second) and not any(by_id.get(s) for s in p["ids"]) and j is None and (key(p) is None or not by_key.get(key(p))):
                 statuses=["missing" if st in ("pending","review") else st for st in statuses]
             result.append({**p,"statuses":statuses,"agency_check":closed})
     # Keep unmatched complement records visible without claiming a match.
