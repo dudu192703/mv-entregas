@@ -521,8 +521,8 @@ def normalize_routes(data, stage, day):
         routes=data if isinstance(data,list) else data.get("rotas",[data])
         if isinstance(data,dict) and data.get("data") and data["data"] != day:
             raise ValueError("Data do complemento divergente.")
-        if len(routes)!=3:
-            raise ValueError("O complemento deve conter três rotas.")
+        if not isinstance(routes,list) or not routes:
+            raise ValueError("O complemento deve conter pelo menos uma rota.")
     out=[]
     seen=set()
     for r in routes:
