@@ -6,10 +6,24 @@ from datetime import date
 from fastapi import Request, Form, HTTPException
 from fastapi.responses import RedirectResponse
 import hmac
+import unicodedata
 
 def install(app, auth, render, database_path):
     def ensure_contacts(conn):
         conn.execute("CREATE TABLE IF NOT EXISTS package_contacts (shipment_id TEXT PRIMARY KEY, phone TEXT NOT NULL)")
+    def customer_key(value):
+        return " ".join(unicodedata.normalize("NFC", str(value or "")).casefold().split())
+    def ensure_customers(conn):
+        conn.execute("CREATE TABLE IF NOT EXISTS customer_phones (name_key TEXT PRIMARY KEY, phone TEXT NOT NULL)")
+    def package_customer(conn, shipment_id):
+        keys = set()
+        for (payload,) in conn.execute("SELECT payload FROM route_imports WHERE stage=2"):
+            for p in json.loads(payload):
+                if shipment_id in [str(x) for x in p.get("ids", [])]:
+                    key = customer_key(p.get("cliente"))
+                    if key:
+                        keys.add(key)
+        return next(iter(keys)) if len(keys)==1 else None
     @app.post("/buscar-pacote/telefone")
     def save_phone(request: Request, id: str=Form(...), phone: str=Form(""), token: str=Form(...)):
         auth(request)
@@ -20,7 +34,15 @@ def install(app, auth, render, database_path):
             raise HTTPException(400,"ID ou telefone inválido")
         with sqlite3.connect(database_path,timeout=10) as conn:
             ensure_contacts(conn)
-            if digits:
+            ensure_customers(conn)
+            key = package_customer(conn, id)
+            if key:
+                if digits:
+                    conn.execute("INSERT INTO customer_phones VALUES (?,?) ON CONFLICT(name_key) DO UPDATE SET phone=excluded.phone", (key,phone.strip()))
+                else:
+                    conn.execute("DELETE FROM customer_phones WHERE name_key=?", (key,))
+                conn.execute("DELETE FROM package_contacts WHERE shipment_id=?", (id,))
+            elif digits:
                 conn.execute("INSERT INTO package_contacts VALUES (?,?) ON CONFLICT(shipment_id) DO UPDATE SET phone=excluded.phone",(id,phone.strip()))
             else:
                 conn.execute("DELETE FROM package_contacts WHERE shipment_id=?",(id,))
@@ -70,4 +92,10 @@ def install(app, auth, render, database_path):
                 ensure_contacts(conn)
                 row=conn.execute("SELECT phone FROM package_contacts WHERE shipment_id=?",(shipment_id,)).fetchone()
                 telefone=row[0] if row else ""
+                ensure_customers(conn)
+                key = package_customer(conn, shipment_id)
+                if key:
+                    customer = conn.execute("SELECT phone FROM customer_phones WHERE name_key=?", (key,)).fetchone()
+                    if customer:
+                        telefone = customer[0]
         return render(request,"buscar_pacote",pacote_id=shipment_id,resultados=resultados,mensagem=mensagem,telefone=telefone)
