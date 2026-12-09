@@ -589,7 +589,7 @@ async def save_route_import(request: Request, day: date, stage: int):
 async def extension_route_import(request: Request, day: date, stage: int):
     expected = os.getenv("MV_PACKAGE_SYNC_TOKEN", "")
     provided = request.headers.get("X-MV-Package-Token", "")
-    if len(expected) < 32 or not hmac.compare_digest(expected.encode("utf-8"), provided.encode("utf-8")):
+    if not expected.strip() or not provided.strip() or not hmac.compare_digest(expected.encode("utf-8"), provided.encode("utf-8")):
         raise HTTPException(401, "Token de sincronização inválido.")
     from zoneinfo import ZoneInfo
     today = datetime.now(ZoneInfo("America/Sao_Paulo")).date()
