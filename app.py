@@ -583,6 +583,21 @@ def post_finalized_routes(c, raw, day):
 async def save_route_import(request: Request, day: date, stage: int):
     auth(request)
     csrf(request,request.headers.get("X-CSRF-Token"))
+    return await import_route_snapshot(request, day, stage)
+
+@app.post("/api/extensao/rotas/{day}/{stage:int}")
+async def extension_route_import(request: Request, day: date, stage: int):
+    expected = os.getenv("MV_PACKAGE_SYNC_TOKEN", "")
+    provided = request.headers.get("X-MV-Package-Token", "")
+    if not expected.strip() or not provided.strip() or not hmac.compare_digest(expected.encode("utf-8"), provided.encode("utf-8")):
+        raise HTTPException(401, "Token de sincronização inválido.")
+    from zoneinfo import ZoneInfo
+    today = datetime.now(ZoneInfo("America/Sao_Paulo")).date()
+    if day not in (today, today - timedelta(days=1)):
+        raise HTTPException(400, "Data fora da janela de sincronização.")
+    return await import_route_snapshot(request, day, stage, automated=True)
+
+async def import_route_snapshot(request: Request, day: date, stage: int, automated: bool = False):
     if stage not in (1,2): raise HTTPException(400,"Etapa inválida.")
     raw=bytearray()
     async for chunk in request.stream():
@@ -597,6 +612,29 @@ async def save_route_import(request: Request, day: date, stage: int):
         c.execute("BEGIN IMMEDIATE")
         if stage==2 and not c.execute("SELECT 1 FROM route_imports WHERE day=? AND stage=1",(str(day),)).fetchone():
             raise HTTPException(409,"Importe primeiro a distribuição.")
+        if automated:
+            previous = c.execute("SELECT payload FROM route_imports WHERE day=? AND stage=?", (str(day), stage)).fetchone()
+            if previous:
+                prior_rows = json.loads(previous["payload"])
+                if stage == 1 and prior_rows != rows:
+                    raise HTTPException(409, "Distribuição já registrada; revisão manual necessária.")
+                if stage == 2:
+                    def unit_states(records):
+                        result = {}
+                        for row in records:
+                            for index, shipment in enumerate(row["ids"]):
+                                statuses = row.get("statuses") or []
+                                result[(str(row["rota"]), str(shipment))] = statuses[index] if index < len(statuses) else ""
+                        return result
+                    before, after = unit_states(prior_rows), unit_states(rows)
+                    if not before.keys() <= after.keys():
+                        raise HTTPException(409, "Monitoramento incompleto: faltam pacotes já registrados.")
+                    if any(status == "delivered" and after[key] != "delivered" for key, status in before.items()):
+                        raise HTTPException(409, "Monitoramento desatualizado ou correção manual necessária.")
+                    closed = {"close", "finished", "finalized", "completed", "finalizado"}
+                    prior_closed = {str(row["rota"]) for row in prior_rows if str(row.get("status_rota", "")).lower() in closed}
+                    if any(str(row["rota"]) in prior_closed and str(row.get("status_rota", "")).lower() not in closed for row in rows):
+                        raise HTTPException(409, "Uma rota finalizada não pode ser reaberta automaticamente.")
         c.execute("INSERT INTO route_imports VALUES(?,?,?) ON CONFLICT(day,stage) DO UPDATE SET payload=excluded.payload",(str(day),stage,json.dumps(rows,ensure_ascii=False)))
         posted,warnings=post_finalized_routes(c,normalized_financial_routes(apply_route_status(c,str(day),rows)),str(day)) if stage==2 else (0,[])
     return {"ok":True,"lancamentos":posted,"avisos":warnings}
