@@ -463,16 +463,20 @@ refresh().catch(e=>status.textContent=e.message);
 })();
 </script>
 {% elif page=='mapa' %}
-<section class="panel">
-<div style="display:flex;flex-wrap:wrap;gap:12px;align-items:end">
+<style>
+.mv-map{background:#101c32;color:#f4f7ff}.mv-map [hidden]{display:none!important}.mv-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(115px,1fr));gap:10px;margin-bottom:16px}.mv-kpi{border:1px solid var(--tone);border-radius:10px;padding:12px;background:#17263e}.mv-kpi strong{display:block;font-size:25px;color:var(--tone)}.mv-filters{display:flex;flex-wrap:wrap;gap:10px;align-items:center}.mv-filters details{position:relative}.mv-filters summary{cursor:pointer;list-style:none;border:1px solid #64748b;border-radius:8px;padding:12px;min-width:115px}.mv-filters details>div{position:absolute;top:100%;left:0;z-index:1200;background:#17263e;border:1px solid #64748b;border-radius:8px;padding:10px;width:230px;max-height:300px;overflow:auto;box-shadow:0 8px 20px #0006}.mv-filters input[type=checkbox]{width:17px!important;height:17px!important;min-width:17px;margin:0;accent-color:#facc15}.mv-filters details label{justify-content:flex-start!important;padding:7px;white-space:normal}.mv-filters details button{width:100%;font-size:12px;padding:8px}.mv-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(260px,32%);gap:12px}.mv-layout:not(:has(#mv-detail:not([hidden]))){grid-template-columns:1fr}.mv-detail,.mv-stop{background:#1b2a43;border:1px solid #40516b;border-radius:12px;padding:14px}.mv-detail{max-height:65vh;overflow:auto}.mv-stop{margin-bottom:10px}.mv-stop h3{margin:0 0 8px}.mv-id{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px solid #40516b;overflow-wrap:anywhere}.mv-id button{padding:5px 10px;font-size:12px}.mv-modes button{flex:1}.mv-modes button[aria-pressed=false]{background:#1b2a43;color:#fff;border:1px solid #64748b}.mv-map .leaflet-tile-pane{filter:brightness(.78) saturate(.8)}@media(max-width:800px){.mv-layout{grid-template-columns:1fr}.mv-detail{max-height:45vh}.mv-filters details>div{width:180px}}
+</style>
+<section class="panel mv-map">
+<div class="mv-kpis" id="mv-kpis"></div>
+<div class="mv-filters">
 <label>Data <input type="date" id="route-day" value="{{route_day}}"></label>
 <label>Pacotes por parada <select id="quantity"><option value="">Todos</option><option value="one">Apenas um</option><option value="many">Dois ou mais</option></select></label>
 <details><summary>Motoristas</summary><div id="driver"></div></details>
 <details><summary>Rotas</summary><div id="route"></div></details>
-<details><summary>Status</summary><div id="state"></div></details>
+<details><summary>Status ▾</summary><div id="state"></div></details><input id="mv-search" placeholder="Buscar ID, parada ou cliente" aria-label="Buscar no mapa" style="flex:1;min-width:180px"><button type="button" id="mv-refresh">Atualizar</button>
 </div>
 <p>🔵 Pendentes · 🟢 Entregues · 🔴 Falhas · 🟠 Possíveis faltantes · ⚪ A conferir</p><p id="route-status" role="status"></p>
-<div id="route-map" style="height:65vh;min-height:320px;border-radius:10px"></div><div id="route-list" hidden style="max-height:65vh;overflow:auto"></div><div style="display:flex;justify-content:center;gap:8px;margin-top:12px"><button type="button" id="mode-map" aria-pressed="true">Mapa</button><button type="button" id="mode-list" aria-pressed="false">Lista</button></div>
+<div class="mv-layout"><div id="route-map" style="height:65vh;min-height:320px;border-radius:10px"></div><div id="route-list" hidden style="max-height:65vh;overflow:auto"></div><aside id="mv-detail" class="mv-detail" hidden></aside></div><div class="mv-modes" style="display:flex;justify-content:center;gap:8px;margin-top:12px"><button type="button" id="mode-map" aria-pressed="true">Mapa</button><button type="button" id="mode-list" aria-pressed="false">Lista</button></div>
 </section>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
@@ -488,15 +492,23 @@ const namesStatus={pending:'Pendente',delivered:'Entregue',failed:'Falha',missin
 function options(id,values){const box=el(id),old=new Map([...box.querySelectorAll('input')].map(x=>[x.value,x.checked]));box.replaceChildren();const all=document.createElement('button');all.type='button';all.textContent='Marcar/desmarcar todos';box.append(all);for(const v of [...new Set(values)].sort()){const label=document.createElement('label'),input=document.createElement('input');input.type='checkbox';input.value=v;input.checked=old.has(v)?old.get(v):true;label.style.cssText='display:flex;align-items:center;gap:6px';label.append(input,document.createTextNode(id==='state'?(namesStatus[v]||v):(v||'Não informado')));box.append(label);}all.onclick=()=>{const inputs=[...box.querySelectorAll('input')],next=!inputs.every(x=>x.checked);inputs.forEach(x=>x.checked=next);draw(false);};}
 function chosen(id,v){return [...el(id).querySelectorAll('input:checked')].some(x=>x.value===v);}
 options('state',Object.keys(namesStatus));
-function mode(list){el('route-map').hidden=list;el('route-list').hidden=!list;el('mode-map').setAttribute('aria-pressed',String(!list));el('mode-list').setAttribute('aria-pressed',String(list));if(!list)map.invalidateSize();}
+function mode(list){el('mv-detail').hidden=true;el('route-map').hidden=list;el('route-list').hidden=!list;el('mode-map').setAttribute('aria-pressed',String(!list));el('mode-list').setAttribute('aria-pressed',String(list));if(!list)map.invalidateSize();}
 el('mode-map').onclick=()=>mode(false);el('mode-list').onclick=()=>mode(true);
+const tones={pending:'#60a5fa',delivered:'#22c55e',failed:'#f87171',missing:'#fb923c',review:'#c084fc'};
+function node(tag,value){const n=document.createElement(tag);n.textContent=value;return n;}
+function originalIds(p){return p.ids_iniciais||[];}
+function idRows(parent,p){parent.append(node('small','IDs — Arquivo 1'));const ids=originalIds(p);if(!ids.length)parent.append(node('div','IDs originais não disponíveis'));for(const id of ids){const row=node('div','');row.className='mv-id';const copy=node('button','Copiar');copy.type='button';copy.onclick=async()=>{try{await navigator.clipboard.writeText(String(id));copy.textContent='Copiado';}catch{copy.textContent='Não copiado';}};row.append(node('span',String(id)),copy);parent.append(row);}}
+function statusText(s){return [...new Set(s)].map(x=>s.filter(y=>y===x).length+' '+(namesStatus[x]||x)).join(' · ');}
+function card(p,s){const entry=node('article','');entry.className='mv-stop';entry.append(node('h3','Parada '+(p.numero??'?')),node('div',p.cliente||'Cliente não informado'));const st=node('div',statusText(s));st.style.color=tones[s[0]]||'#fff';entry.append(st);idRows(entry,p);entry.append(node('small',(p.motorista||'Sem motorista')+' · '+p.quantidade+' pacote(s)'));return entry;}
+function showDetail(p,s,popup){const panel=el('mv-detail');panel.replaceChildren();const close=node('button','Fechar ×');close.type='button';close.onclick=()=>{panel.hidden=true;map.invalidateSize();};panel.append(close,card(p,s),node('p',p.endereco||'Endereço não coletado'),popup);panel.hidden=false;map.invalidateSize();}
 function states(p){const s=p.statuses||[];return s.length?s:['pending'];}
 function draw(fit){
-layer.clearLayers();el('route-list').replaceChildren();const bounds=[];let skipped=0,visible=0;
+layer.clearLayers();el('route-list').replaceChildren();el('mv-detail').hidden=true;const bounds=[];let skipped=0,visible=0,total=0,counts={};
 for(const p of rows){
 const s=states(p), q=el('quantity').value;
 if(q==='one'&&p.quantidade!==1||q==='many'&&p.quantidade<2||!chosen('driver',String(p.motorista||''))||!chosen('route',String(p.rota||''))||!s.some(x=>chosen('state',x)))continue;
-visible++;const entry=document.createElement('details'),head=document.createElement('summary');head.textContent='Parada '+(p.numero??'?')+' · '+(p.motorista||'Não informado')+' · '+s.map(x=>namesStatus[x]||x).join(', ')+' · '+p.quantidade+' pacote(s)';entry.style.cssText='padding:12px;border-bottom:1px solid #8885';entry.append(head);const desc=document.createElement('div');desc.textContent=(p.endereco||'Endereço não coletado')+' · Rota '+(p.rota||'Não informada');entry.append(desc);el('route-list').append(entry);const lat=Number(p.latitude),lon=Number(p.longitude);
+const query=el('mv-search').value.trim().toLowerCase();if(query&&![p.numero,p.cliente,...originalIds(p)].some(v=>String(v??'').toLowerCase().includes(query)))continue;
+visible++;total+=Number(p.quantidade)||0;for(const x of s)counts[x]=(counts[x]||0)+1;const entry=card(p,s);el('route-list').append(entry);const lat=Number(p.latitude),lon=Number(p.longitude);
 if(p.latitude==null||p.longitude==null||p.latitude===''||p.longitude===''||!Number.isFinite(lat)||!Number.isFinite(lon)||Math.abs(lat)>90||Math.abs(lon)>180){skipped++;continue;}
 const color=s.includes('missing')?'#ea580c':s.includes('review')?'#64748b':s.includes('failed')?'#dc2626':s.every(x=>x==='delivered')?'#16a34a':'#2879ef';
 const label=document.createElement('span');label.textContent=String(p.numero??'?');
@@ -547,8 +559,9 @@ if(el('route-day').value===day){await load();status.textContent+=' · Status sal
 line.append(title,select,save,msg);details.appendChild(line);
 });popup.appendChild(details);
 }
-entry.append(popup.cloneNode(true));entry.lastChild.querySelectorAll('button,select').forEach(x=>x.remove());entry.lastChild.querySelectorAll('details').forEach(x=>x.remove());bounds.push([lat,lon]);
+marker.unbindPopup();marker.on('click',()=>showDetail(p,s,popup));bounds.push([lat,lon]);
 }
+const kpis=el('mv-kpis');kpis.replaceChildren();for(const [key,title,value] of [['total','Total de pacotes',total],...Object.keys(namesStatus).map(k=>[k,namesStatus[k],counts[k]||0])]){const item=node('div','');item.className='mv-kpi';item.style.setProperty('--tone',tones[key]||'#e2e8f0');item.append(node('span',title),node('strong',String(value)));kpis.append(item);}
 if(fit&&bounds.length)map.fitBounds(bounds,{padding:[30,30],maxZoom:17});
 status.textContent=visible+' paradas filtradas · '+skipped+' sem coordenadas · '+(info.progress||0)+'% importado · '+(info.sem_correspondencia||0)+' complementos sem correspondência';
 }
@@ -557,7 +570,7 @@ const r=await fetch('/api/rotas/'+el('route-day').value,{cache:'no-store'});if(!
 const d=await r.json();if(g!==generation)return;info=d;rows=d.paradas;
 options('driver',rows.map(p=>String(p.motorista||'')));options('route',rows.map(p=>String(p.rota||'')));draw(true);
 }catch(e){if(g===generation)status.textContent=e.message;}}
-el('route-day').onchange=load;for(const id of ['quantity','driver','route','state'])el(id).onchange=()=>draw(false);
+el('mv-search').oninput=()=>draw(false);el('mv-refresh').onclick=load;el('route-day').onchange=load;for(const id of ['quantity','driver','route','state'])el(id).onchange=()=>draw(false);
 load();
 })();
 </script>
