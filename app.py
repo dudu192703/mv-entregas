@@ -303,7 +303,16 @@ def add_driver(request: Request, token: str=Form(...), name: str=Form(...), plat
     digits="".join(ch for ch in cpf if ch.isdigit())
     if len(digits)!=11 or not name.strip() or not plate.strip(): raise HTTPException(400,"Dados inválidos")
     with db() as c:
-        try: c.execute("INSERT INTO drivers(name,plate,cpf,rate_cents) VALUES(?,?,?,?)",(name.strip(),plate.strip().upper(),digits,cents(rate)))
+        try:
+            matches=[d for d in c.execute("SELECT id,name,cpf FROM drivers") if normalize_name(d["name"])==normalize_name(name)]
+            if len(matches)==1 and matches[0]["cpf"].startswith("ML-PENDENTE-"):
+                did=matches[0]["id"]
+                c.execute("UPDATE drivers SET name=?,plate=?,cpf=?,rate_cents=? WHERE id=?",(name.strip(),plate.strip().upper(),digits,cents(rate),did))
+            elif matches:
+                raise HTTPException(409,"Motorista já cadastrado; utilize editar")
+            else:
+                did=c.execute("INSERT INTO drivers(name,plate,cpf,rate_cents) VALUES(?,?,?,?)",(name.strip(),plate.strip().upper(),digits,cents(rate))).lastrowid
+            recover_driver_routes(c,did)
         except sqlite3.IntegrityError: raise HTTPException(400,"CPF já cadastrado")
     return RedirectResponse("/motoristas",303)
 
@@ -328,6 +337,7 @@ def edit_driver(request: Request, driver_id:int, token:str=Form(...), name:str=F
         try:
             c.execute("UPDATE drivers SET name=?,plate=?,cpf=?,rate_cents=? WHERE id=?",
                       (name.strip(),plate_value,stored_cpf,cents(rate),driver_id))
+            recover_driver_routes(c,driver_id)
         except sqlite3.IntegrityError:
             raise HTTPException(400,"CPF já cadastrado")
     return RedirectResponse("/motoristas",303)
@@ -550,15 +560,20 @@ def post_finalized_routes(c, raw, day):
         if key: groups.setdefault(key,[]).append(r)
     posted=0; warnings=[]
     for key, rr in groups.items():
-        if not all(str(r.get("status","")).lower() in ("close","finished","finalized","completed","finalizado") for r in rr):
-            continue
         matches=c.execute("SELECT d.id,d.rate_cents FROM ml_driver_links l JOIN drivers d ON d.id=l.driver_id WHERE l.source_name=?",(key,)).fetchall()
         if not matches:
             matches=[d for d in c.execute("SELECT id,name,rate_cents FROM drivers") if normalize_name(d["name"])==key]
-        if len(matches)!=1 or matches[0]["rate_cents"]<=0:
-            warnings.append("Motorista sem cadastro único ou tarifa válida: "+str(rr[0].get("driver")))
+        if not matches:
+            import uuid
+            cur=c.execute("INSERT INTO drivers(name,plate,cpf,rate_cents) VALUES(?,?,?,0)",(" ".join(str(rr[0]["driver"]).split()),"PENDENTE","ML-PENDENTE-"+uuid.uuid4().hex))
+            matches=c.execute("SELECT id,rate_cents FROM drivers WHERE id=?",(cur.lastrowid,)).fetchall()
+        if len(matches)!=1:
+            warnings.append("Motorista sem cadastro único: "+str(rr[0].get("driver")))
             continue
         d=matches[0]; did=d["id"]
+        c.execute("INSERT OR IGNORE INTO ml_driver_links(source_name,driver_id) VALUES(?,?)",(key,did))
+        if not all(str(r.get("status","")).lower() in ("close","finished","finalized","completed","finalizado") for r in rr):
+            continue
         if c.execute("SELECT 1 FROM deliveries WHERE driver_id=? AND day=? AND source!='route_file'",(did,day)).fetchone():
             warnings.append("Lançamento manual existente; confira antes de importar: "+str(rr[0].get("driver")))
             continue
@@ -571,13 +586,25 @@ def post_finalized_routes(c, raw, day):
             warnings.append("Status conflitantes: "+str(rr[0].get("driver")))
             continue
         n=sum(v=={"delivered"} for v in units.values())
-        prior=c.execute("SELECT id FROM deliveries WHERE driver_id=? AND day=? AND source='route_file'",(did,day)).fetchone()
+        prior=c.execute("SELECT id,rate_cents FROM deliveries WHERE driver_id=? AND day=? AND source='route_file'",(did,day)).fetchone()
         if prior:
-            c.execute("UPDATE deliveries SET packages=? WHERE id=?",(n,prior["id"]))
+            c.execute("UPDATE deliveries SET packages=?,rate_cents=? WHERE id=?",(n,prior["rate_cents"] or d["rate_cents"],prior["id"]))
         else:
             c.execute("INSERT INTO deliveries(driver_id,day,packages,rate_cents,source) VALUES(?,?,?,?, 'route_file')",(did,day,n,d["rate_cents"]))
         posted+=1
     return posted,warnings
+
+def recover_driver_routes(c, driver_id):
+    driver=c.execute("SELECT name FROM drivers WHERE id=?",(driver_id,)).fetchone()
+    if not driver or not c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='route_imports'").fetchone():
+        return
+    keys={normalize_name(driver["name"])}
+    keys.update(r["source_name"] for r in c.execute("SELECT source_name FROM ml_driver_links WHERE driver_id=?",(driver_id,)))
+    for rec in c.execute("SELECT day FROM route_imports WHERE stage=2").fetchall():
+        day=rec["day"]
+        routes=[r for r in normalized_financial_routes(route_rows(c,day)) if normalize_name(str(r.get("driver") or "")) in keys]
+        if routes:
+            post_finalized_routes(c,routes,day)
 
 @app.post("/api/rotas/{day}/{stage:int}")
 async def save_route_import(request: Request, day: date, stage: int):
